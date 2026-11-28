@@ -1,0 +1,56 @@
+# IPIS - Industrial Performance Integrated System
+
+Platform terpadu berisi modul-modul. Modul saat ini: **IP Masterplan**.
+Stack: Next.js (App Router) + PostgreSQL (koneksi langsung via `pg`), deploy di Vercel.
+Autentikasi dibuat sendiri di aplikasi (tanpa Supabase Auth / supabase-js).
+
+## Setup lokal
+1. Siapkan database PostgreSQL 13+ (mis. project Supabase, dipakai hanya sebagai hosting Postgres).
+2. `cp .env.example .env.local`, isi `DATABASE_URL`.
+   - Supabase: Dashboard > **Connect** > **Transaction pooler** (port 6543). Cocok untuk Vercel (serverless).
+   - Postgres lokal tanpa SSL: tambahkan `DATABASE_SSL=disable`.
+3. `npm install`
+4. `npm run db:setup` -> membuat tabel (aman diulang).
+5. Buat admin pertama (parameter ketiga = inisial/PIC):
+   `npm run create-admin -- admin@perusahaan.com "Sementara123" ADM "Nama Admin"`
+6. (Opsional) Migrasi data lama:
+   - dari Excel: `npm run migrate -- ./IP_Masterplan.xlsx`
+   - dari tabel v3 (`public.ipm_tasks`): `npm run migrate -- --from-db`, lalu `drop table public.ipm_tasks;`
+   PIC bertuliskan teks bebas otomatis dibuat sebagai master orang (hanya-PIC, tanpa login); rapikan namanya di **Kelola User**.
+7. `npm run dev` -> login sebagai admin -> ganti password -> **Kelola User** untuk membuat user lain.
+
+## Deploy ke Vercel
+1. Push ke Git, import ke Vercel.
+2. Environment Variables: `DATABASE_URL` (Transaction pooler bila Supabase). `DATABASE_SSL` tidak perlu diisi.
+3. Jalankan `npm run db:setup` dan `npm run create-admin` dari komputer Anda (`.env.local` menunjuk ke database produksi).
+
+## Struktur database (master vs transaksi, inti vs modul)
+| Schema | Tabel | Jenis | Keterangan |
+|---|---|---|---|
+| `core` | `modules` | master inti | registri modul |
+| `core` | `users` | master inti | **satu orang = satu inisial (PIC)**; punya login atau hanya-PIC |
+| `core` | `user_module_access` | relasi | hak akses user ke modul |
+| `core` | `sessions` | sistem | sesi login |
+| `ipm` | `activities` | master modul | hierarki aktivitas IP Masterplan |
+| `ipm` | `schedule_entries` | **transaksi** | Plan/Actual per aktivitas per bulan |
+| `ipm` | `schedule_entry_pics` | relasi transaksi | entri jadwal <-> `core.users` (PIC) |
+
+Aturan: data orang/PIC hanya ada di `core.users` (tidak ada teks PIC di modul mana pun); modul baru membuat
+schema sendiri (mis. `qms`) dan merujuk `core.users` lewat foreign key. API master bersama: `GET /api/core/pics`.
+
+## Alur user
+- Admin membuat user (role, modul yang boleh diakses, password sementara otomatis/manual). Tidak ada pendaftaran mandiri.
+- Login pertama (dan setelah reset oleh admin): wajib ganti password; halaman/API lain ditolak sampai selesai.
+- Admin dapat edit role/modul, reset password, menonaktifkan/mengaktifkan user. Efeknya seketika (sesi dicek ke database).
+
+## Keamanan
+- Password di-hash scrypt (N=2^16, r=8, p=2). Sesi: token acak di cookie httpOnly/SameSite=Lax, database hanya menyimpan hash.
+- Terkunci 15 menit setelah 5x password salah. Pengecekan Origin pada request non-GET.
+- Otorisasi (login, role, modul, wajib-ganti-password) dicek di setiap halaman & API lewat `lib/dal.js`; middleware hanya gerbang awal.
+- Tabel memakai RLS tanpa policy, sehingga REST API Supabase (anon key) tidak bisa mengaksesnya.
+
+## Menambah modul baru
+1. Tambahkan entri di `lib/modules.js`.
+2. Halaman: `app/(app)/modules/<id>/page.jsx` dengan `await requirePage({ module: '<id>' })`.
+   API: `app/api/modules/<id>/...` dengan `authorize({ module: '<id>' })`.
+3. Schema + tabel modul di `db/schema.sql`; daftarkan modul di `core.modules`. Orang selalu merujuk `core.users(id)`.

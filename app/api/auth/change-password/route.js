@@ -1,0 +1,28 @@
+import { NextResponse } from 'next/server';
+import { authorize } from '@/lib/dal';
+import { query } from '@/lib/db';
+import { hashPassword, verifyPassword } from '@/lib/hash.mjs';
+import { validatePassword } from '@/lib/auth';
+
+export async function POST(req) {
+  const { user, error } = await authorize({ allowMustChange: true });
+  if (error) return error;
+  try {
+    const { password } = await req.json().catch(() => ({}));
+    const invalid = validatePassword(password);
+    if (invalid) return NextResponse.json({ error: invalid }, { status: 400 });
+
+    const { rows } = await query('select password_hash from core.users where id = $1', [user.id]);
+    if (await verifyPassword(password, rows[0].password_hash)) {
+      return NextResponse.json({ error: 'Password baru tidak boleh sama dengan password lama.' }, { status: 400 });
+    }
+
+    await query('update core.users set password_hash = $1, must_change_password = false where id = $2', [await hashPassword(password), user.id]);
+    // Sesi lain milik user ini dicabut; sesi saat ini tetap berlaku
+    await query('delete from core.sessions where user_id = $1 and id <> $2', [user.id, user.sessionId]);
+    return NextResponse.json({ ok: true });
+  } catch (e) {
+    console.error('change-password error', e);
+    return NextResponse.json({ error: 'Terjadi kesalahan server.' }, { status: 500 });
+  }
+}

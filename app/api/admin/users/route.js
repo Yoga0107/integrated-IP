@@ -1,0 +1,66 @@
+import { NextResponse } from 'next/server';
+import { authorize } from '@/lib/dal';
+import { query, withTransaction } from '@/lib/db';
+import { hashPassword } from '@/lib/hash.mjs';
+import { generatePassword } from '@/lib/password';
+import { validatePassword } from '@/lib/auth';
+import { MODULE_IDS } from '@/lib/modules';
+import { INITIALS_HELP, USER_SELECT, normEmail, normInitials, toUser, uniqueError } from '@/lib/users';
+
+export const dynamic = 'force-dynamic';
+const fail = (error, status = 500) => NextResponse.json({ error }, { status });
+
+export async function GET() {
+  const { error } = await authorize({ admin: true });
+  if (error) return error;
+  try {
+    const { rows } = await query(`${USER_SELECT} order by u.initials`);
+    return NextResponse.json(rows.map(toUser));
+  } catch (e) { console.error(e); return fail('Terjadi kesalahan server.'); }
+}
+
+// Membuat orang di master. canLogin=false -> hanya PIC (tanpa email/password, tidak bisa login).
+export async function POST(req) {
+  const { error } = await authorize({ admin: true });
+  if (error) return error;
+  try {
+    const body = await req.json().catch(() => ({}));
+    const initials = normInitials(body.initials);
+    if (!initials) return fail(INITIALS_HELP, 400);
+    const fullName = String(body.fullName || '').trim();
+    const canLogin = body.canLogin !== false;
+
+    let email = null, role = 'user', modules = [], password = null, hash = null;
+    if (canLogin) {
+      email = normEmail(body.email);
+      if (!email) return fail('Email tidak valid.', 400);
+      role = body.role === 'admin' ? 'admin' : 'user';
+      modules = role === 'admin' ? [] : [...new Set((Array.isArray(body.modules) ? body.modules : []).filter((m) => MODULE_IDS.includes(m)))];
+      password = String(body.password || '');
+      if (password) {
+        const invalid = validatePassword(password);
+        if (invalid) return fail(invalid, 400);
+      } else {
+        password = generatePassword();
+      }
+      hash = await hashPassword(password);
+    }
+
+    const row = await withTransaction(async (c) => {
+      const ins = await c.query(
+        `insert into core.users (initials, full_name, email, password_hash, role, must_change_password)
+         values ($1, $2, $3, $4, $5, $6) returning id`,
+        [initials, fullName, email, hash, role, canLogin],
+      );
+      const id = ins.rows[0].id;
+      if (modules.length) await c.query('insert into core.user_module_access (user_id, module_id) select $1, unnest($2::text[])', [id, modules]);
+      return (await c.query(`${USER_SELECT} where u.id = $1`, [id])).rows[0];
+    });
+    return NextResponse.json({ user: toUser(row), tempPassword: canLogin ? password : undefined }, { status: 201 });
+  } catch (e) {
+    const msg = uniqueError(e);
+    if (msg) return fail(msg, 409);
+    console.error(e);
+    return fail('Terjadi kesalahan server.');
+  }
+}

@@ -1,0 +1,202 @@
+-- ============================================================================
+-- IPIS - Industrial Performance Integrated System (PostgreSQL 13+)
+-- Dijalankan lewat: npm run db:setup   (idempotent; juga meng-upgrade skema v3)
+--
+-- Arsitektur data (schema Postgres = lapisan):
+--   core.*  MASTER INTI + sistem. Dipakai bersama semua modul. Satu sumber kebenaran.
+--           modules, users (= PIC), user_module_access, sessions
+--   ipm.*   KHUSUS modul IP Masterplan (prefix schema = id modul).
+--           activities           -> master modul (hierarki aktivitas)
+--           schedule_entries     -> TRANSAKSI (Plan/Actual per aktivitas per bulan)
+--           schedule_entry_pics  -> relasi transaksi <-> master user (PIC)
+-- Aturan: modul baru membuat schema sendiri; data orang/PIC SELALU merujuk core.users.
+-- ============================================================================
+
+create schema if not exists core;
+create schema if not exists ipm;
+comment on schema core is 'Master data inti & sistem, dipakai lintas modul';
+comment on schema ipm  is 'Modul IP Masterplan: master + transaksi spesifik modul';
+
+-- ---------- Upgrade dari skema v3: pindahkan tabel lama dari public ke core ----------
+do $$
+begin
+  if to_regclass('public.users') is not null and to_regclass('core.users') is null then
+    alter table public.users set schema core;
+  end if;
+  if to_regclass('public.sessions') is not null and to_regclass('core.sessions') is null then
+    alter table public.sessions set schema core;
+  end if;
+end $$;
+
+create or replace function core.set_updated_at() returns trigger as $$
+begin new.updated_at = now(); return new; end; $$ language plpgsql;
+
+-- ============================ CORE: MASTER ==================================
+
+-- Registri modul. Modul baru: tambahkan satu baris di bawah (id = id di lib/modules.js).
+--   admin_only = true -> hanya admin; tidak bisa diberikan ke user biasa (dijaga trigger di bawah).
+create table if not exists core.modules (
+  id         text    primary key check (id ~ '^[a-z0-9-]+$'),
+  name       text    not null,
+  is_active  boolean not null default true,
+  admin_only boolean not null default false
+);
+alter table core.modules add column if not exists admin_only boolean not null default false;
+insert into core.modules (id, name, admin_only) values
+  ('ip-masterplan',   'IP Masterplan',   false),
+  ('user-management', 'Manajemen User',  true)
+on conflict (id) do update set name = excluded.name, admin_only = excluded.admin_only;
+
+-- Master orang. Satu baris = satu orang = satu inisial (PIC) di seluruh sistem.
+--   * password_hash terisi  -> punya akses login (email wajib)
+--   * password_hash NULL    -> hanya PIC (bisa dipilih di modul, tidak bisa login)
+create table if not exists core.users (
+  id                   uuid        primary key default gen_random_uuid(),
+  initials             text,
+  full_name            text        not null default '',
+  email                text,
+  password_hash        text,
+  role                 text        not null default 'user' check (role in ('admin', 'user')),
+  must_change_password boolean     not null default true,
+  disabled             boolean     not null default false,
+  failed_attempts      integer     not null default 0,
+  locked_until         timestamptz,
+  last_login_at        timestamptz,
+  created_at           timestamptz not null default now(),
+  updated_at           timestamptz not null default now()
+);
+
+-- (upgrade v3) kolom baru & pelonggaran constraint
+alter table core.users add column if not exists initials text;
+alter table core.users alter column email drop not null;
+alter table core.users alter column password_hash drop not null;
+
+-- (upgrade v3) isi inisial awal dari nama/email untuk baris lama
+with src as (
+  select id, case when length(l) < 2 then rpad(l, 2, 'X') else l end as b
+  from (
+    select id, upper(left(regexp_replace(coalesce(nullif(full_name, ''), split_part(email, '@', 1), ''), '[^A-Za-z]', '', 'g'), 3)) as l
+    from core.users where initials is null
+  ) t
+), numbered as (
+  select id, b, row_number() over (partition by b order by id) as rn from src
+)
+update core.users u
+   set initials = case when n.rn = 1 then n.b else n.b || n.rn::text end
+  from numbered n where u.id = n.id;
+
+alter table core.users alter column initials set not null;
+alter table core.users drop constraint if exists users_initials_chk;
+alter table core.users add  constraint users_initials_chk check (initials ~ '^[A-Z0-9]{2,6}$');
+alter table core.users drop constraint if exists users_login_chk;
+alter table core.users add  constraint users_login_chk check (password_hash is null or email is not null);
+
+create unique index if not exists users_initials_key on core.users (initials);
+create unique index if not exists users_email_key    on core.users (lower(email));
+
+drop trigger if exists users_updated_at on core.users;
+create trigger users_updated_at before update on core.users
+for each row execute function core.set_updated_at();
+
+-- Hak akses modul per user (menggantikan kolom array users.modules)
+create table if not exists core.user_module_access (
+  user_id   uuid not null references core.users (id)   on delete cascade,
+  module_id text not null references core.modules (id) on delete cascade,
+  primary key (user_id, module_id)
+);
+
+-- (upgrade v3) pindahkan isi kolom array lama ke tabel relasi lalu hapus kolomnya
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+              where table_schema = 'core' and table_name = 'users' and column_name = 'modules') then
+    insert into core.user_module_access (user_id, module_id)
+    select u.id, m from core.users u, unnest(u.modules) as m
+     where exists (select 1 from core.modules x where x.id = m)
+    on conflict do nothing;
+    alter table core.users drop column modules;
+  end if;
+end $$;
+
+-- Modul admin-only tidak boleh tercatat sebagai akses user biasa (admin otomatis punya semua modul)
+delete from core.user_module_access a using core.modules m where m.id = a.module_id and m.admin_only;
+
+create or replace function core.reject_admin_only_module() returns trigger as $$
+begin
+  if exists (select 1 from core.modules where id = new.module_id and admin_only) then
+    raise exception 'Modul % hanya untuk admin dan tidak dapat diberikan ke user', new.module_id using errcode = '23514';
+  end if;
+  return new;
+end; $$ language plpgsql;
+
+drop trigger if exists user_module_access_admin_only on core.user_module_access;
+create trigger user_module_access_admin_only before insert or update on core.user_module_access
+for each row execute function core.reject_admin_only_module();
+
+-- ============================ CORE: SISTEM ==================================
+create table if not exists core.sessions (
+  id         uuid        primary key default gen_random_uuid(),
+  user_id    uuid        not null references core.users (id) on delete cascade,
+  token_hash text        not null unique,
+  expires_at timestamptz not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists sessions_user_idx on core.sessions (user_id);
+
+-- ======================= IPM: MODUL IP MASTERPLAN ===========================
+
+-- MASTER modul: hierarki aktivitas
+create table if not exists ipm.activities (
+  id          integer     primary key check (id between 1 and 9999),
+  parent_id   integer     references ipm.activities (id) on delete cascade,
+  name        text        not null default '',
+  remarks     text        not null default '',
+  is_expanded boolean     not null default true,
+  sort_order  integer     not null default 0,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists activities_parent_idx on ipm.activities (parent_id);
+create index if not exists activities_sort_idx   on ipm.activities (sort_order);
+
+-- TRANSAKSI: satu baris = satu aktivitas (leaf) pada satu bulan, Plan atau Actual
+create table if not exists ipm.schedule_entries (
+  id          bigint      generated always as identity primary key,
+  activity_id integer     not null references ipm.activities (id) on delete cascade,
+  kind        text        not null check (kind in ('plan', 'actual')),
+  period      date        not null check (extract(day from period) = 1),  -- tanggal 1 bulan terkait
+  remarks     text        not null default '',
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now(),
+  unique (activity_id, kind, period)
+);
+create index if not exists schedule_entries_period_idx on ipm.schedule_entries (period);
+
+-- Relasi transaksi <-> master orang (PIC). User tidak pernah dihapus (hanya dinonaktifkan).
+create table if not exists ipm.schedule_entry_pics (
+  entry_id bigint not null references ipm.schedule_entries (id) on delete cascade,
+  user_id  uuid   not null references core.users (id)           on delete restrict,
+  primary key (entry_id, user_id)
+);
+create index if not exists schedule_entry_pics_user_idx on ipm.schedule_entry_pics (user_id);
+
+drop trigger if exists activities_updated_at on ipm.activities;
+create trigger activities_updated_at before update on ipm.activities
+for each row execute function core.set_updated_at();
+drop trigger if exists schedule_entries_updated_at on ipm.schedule_entries;
+create trigger schedule_entries_updated_at before update on ipm.schedule_entries
+for each row execute function core.set_updated_at();
+
+-- ======================== KEAMANAN (hosting Supabase) =======================
+-- RLS aktif tanpa policy: REST API publik tidak bisa mengakses tabel ini.
+-- Aplikasi memakai koneksi langsung (role pemilik tabel) yang melewati RLS.
+alter table core.modules           enable row level security;
+alter table core.users             enable row level security;
+alter table core.user_module_access enable row level security;
+alter table core.sessions          enable row level security;
+alter table ipm.activities         enable row level security;
+alter table ipm.schedule_entries   enable row level security;
+alter table ipm.schedule_entry_pics enable row level security;
+
+-- Tabel lama v3 (public.ipm_tasks) sengaja TIDAK dihapus. Pindahkan datanya dengan:
+--   npm run migrate -- --from-db      lalu:   drop table public.ipm_tasks;
