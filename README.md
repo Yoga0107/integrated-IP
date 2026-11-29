@@ -16,8 +16,8 @@ Autentikasi dibuat sendiri di aplikasi (tanpa Supabase Auth / supabase-js).
 6. (Opsional) Migrasi data lama:
    - dari Excel: `npm run migrate -- ./IP_Masterplan.xlsx`
    - dari tabel v3 (`public.ipm_tasks`): `npm run migrate -- --from-db`, lalu `drop table public.ipm_tasks;`
-   PIC bertuliskan teks bebas otomatis dibuat sebagai master orang (hanya-PIC, tanpa login); rapikan namanya di **Kelola User**.
-7. `npm run dev` -> login sebagai admin -> ganti password -> **Kelola User** untuk membuat user lain.
+   PIC bertuliskan teks bebas otomatis dibuat sebagai master orang (hanya-PIC, tanpa login); rapikan namanya di modul **User Management**.
+7. `npm run dev` -> login sebagai admin -> ganti password -> modul **User Management** untuk membuat user lain.
 
 ## Deploy ke Vercel
 1. Push ke Git, import ke Vercel.
@@ -38,6 +38,13 @@ Autentikasi dibuat sendiri di aplikasi (tanpa Supabase Auth / supabase-js).
 Aturan: data orang/PIC hanya ada di `core.users` (tidak ada teks PIC di modul mana pun); modul baru membuat
 schema sendiri (mis. `qms`) dan merujuk `core.users` lewat foreign key. API master bersama: `GET /api/core/pics`.
 
+## Bahasa & tema
+- **Bahasa**: tombol `EN | ID` di pojok kanan atas (juga di halaman login). Pilihan disimpan di cookie `lang`; teks UI dan pesan error dari server mengikuti bahasa ini.
+  Kamus ada di `lib/i18n/dict.js` (satu kunci = satu baris `en` + satu baris `id`). Komponen client memakai `useT()`, server memakai `await getT()`.
+- **Tema**: tombol matahari/bulan. Pilihan disimpan di cookie `theme`; bila belum dipilih, mengikuti preferensi sistem.
+  Warna `slate` memakai CSS variable (lihat `app/globals.css`), sehingga seluruh kelas `bg-/text-/border-slate-*` otomatis menyesuaikan mode gelap.
+- **Kembali ke beranda**: tombol "Home" di pojok kiri atas pada setiap halaman modul.
+
 ## Alur user
 - Admin membuat user (role, modul yang boleh diakses, password sementara otomatis/manual). Tidak ada pendaftaran mandiri.
 - Login pertama (dan setelah reset oleh admin): wajib ganti password; halaman/API lain ditolak sampai selesai.
@@ -49,8 +56,14 @@ schema sendiri (mis. `qms`) dan merujuk `core.users` lewat foreign key. API mast
 - Otorisasi (login, role, modul, wajib-ganti-password) dicek di setiap halaman & API lewat `lib/dal.js`; middleware hanya gerbang awal.
 - Tabel memakai RLS tanpa policy, sehingga REST API Supabase (anon key) tidak bisa mengaksesnya.
 
+## Modul User Management (khusus admin)
+Modul bawaan (`/modules/user-management`) untuk mengelola master orang (inisial/PIC), akun login, role, dan akses modul.
+Ditandai `adminOnly` di `lib/modules.js` dan `admin_only` di `core.modules`: hanya admin yang melihat kartunya di beranda
+dan bisa membuka halaman/API-nya; modul ini tidak muncul di daftar akses yang bisa diberikan ke user biasa, dan database
+menolak pencatatannya (trigger).
+
 ## Menambah modul baru
-1. Tambahkan entri di `lib/modules.js`.
+1. Tambahkan entri di `lib/modules.js` (`adminOnly: true` bila khusus admin) dan baris di `core.modules` pada `db/schema.sql`.
 2. Halaman: `app/(app)/modules/<id>/page.jsx` dengan `await requirePage({ module: '<id>' })`.
    API: `app/api/modules/<id>/...` dengan `authorize({ module: '<id>' })`.
 3. Schema + tabel modul di `db/schema.sql`; daftarkan modul di `core.modules`. Orang selalu merujuk `core.users(id)`.

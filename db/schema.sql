@@ -44,7 +44,7 @@ create table if not exists core.modules (
 alter table core.modules add column if not exists admin_only boolean not null default false;
 insert into core.modules (id, name, admin_only) values
   ('ip-masterplan',   'IP Masterplan',   false),
-  ('user-management', 'Manajemen User',  true)
+  ('user-management', 'User Management',  true)
 on conflict (id) do update set name = excluded.name, admin_only = excluded.admin_only;
 
 -- Master orang. Satu baris = satu orang = satu inisial (PIC) di seluruh sistem.
@@ -124,7 +124,7 @@ delete from core.user_module_access a using core.modules m where m.id = a.module
 create or replace function core.reject_admin_only_module() returns trigger as $$
 begin
   if exists (select 1 from core.modules where id = new.module_id and admin_only) then
-    raise exception 'Modul % hanya untuk admin dan tidak dapat diberikan ke user', new.module_id using errcode = '23514';
+    raise exception 'Module % is admin-only and cannot be assigned to users', new.module_id using errcode = '23514';
   end if;
   return new;
 end; $$ language plpgsql;

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getT } from '@/lib/i18n/server';
 import { authorize } from '@/lib/dal';
 import { query, withTransaction } from '@/lib/db';
 import { hashPassword } from '@/lib/hash.mjs';
@@ -12,35 +13,37 @@ const MODULE = 'user-management';
 const fail = (error, status = 500) => NextResponse.json({ error }, { status });
 
 export async function GET() {
+  const t = await getT();
   const { error } = await authorize({ module: MODULE });
   if (error) return error;
   try {
     const { rows } = await query(`${USER_SELECT} order by u.initials`);
     return NextResponse.json(rows.map(toUser));
-  } catch (e) { console.error(e); return fail('Terjadi kesalahan server.'); }
+  } catch (e) { console.error(e); return fail(t('err.server')); }
 }
 
 // Membuat orang di master. canLogin=false -> hanya PIC (tanpa email/password, tidak bisa login).
 export async function POST(req) {
+  const t = await getT();
   const { error } = await authorize({ module: MODULE });
   if (error) return error;
   try {
     const body = await req.json().catch(() => ({}));
     const initials = normInitials(body.initials);
-    if (!initials) return fail(INITIALS_HELP, 400);
+    if (!initials) return fail(t(INITIALS_HELP), 400);
     const fullName = String(body.fullName || '').trim();
     const canLogin = body.canLogin !== false;
 
     let email = null, role = 'user', modules = [], password = null, hash = null;
     if (canLogin) {
       email = normEmail(body.email);
-      if (!email) return fail('Email tidak valid.', 400);
+      if (!email) return fail(t('err.badEmail'), 400);
       role = body.role === 'admin' ? 'admin' : 'user';
       modules = role === 'admin' ? [] : [...new Set((Array.isArray(body.modules) ? body.modules : []).filter((m) => ASSIGNABLE_IDS.includes(m)))];
       password = String(body.password || '');
       if (password) {
         const invalid = validatePassword(password);
-        if (invalid) return fail(invalid, 400);
+        if (invalid) return fail(t(invalid), 400);
       } else {
         password = generatePassword();
       }
@@ -60,8 +63,8 @@ export async function POST(req) {
     return NextResponse.json({ user: toUser(row), tempPassword: canLogin ? password : undefined }, { status: 201 });
   } catch (e) {
     const msg = uniqueError(e);
-    if (msg) return fail(msg, 409);
+    if (msg) return fail(t(msg), 409);
     console.error(e);
-    return fail('Terjadi kesalahan server.');
+    return fail(t('err.server'));
   }
 }

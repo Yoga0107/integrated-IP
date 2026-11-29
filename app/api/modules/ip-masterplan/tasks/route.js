@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getT } from '@/lib/i18n/server';
 import { authorize } from '@/lib/dal';
 import { query, withTransaction } from '@/lib/db';
 
@@ -19,6 +20,7 @@ const validId = (v) => Number.isInteger(v) && v >= 1 && v <= MAX_ID;
 const fail = (error, status = 500) => NextResponse.json({ error }, { status });
 
 export async function GET() {
+  const t = await getT();
   const { error } = await authorize({ module: MODULE });
   if (error) return error;
   try {
@@ -55,17 +57,18 @@ export async function GET() {
       };
     });
     return NextResponse.json(tasks, { headers: { 'Cache-Control': 'no-store' } });
-  } catch (e) { console.error(e); return fail('Gagal membaca database.'); }
+  } catch (e) { console.error(e); return fail(t('err.readFailed')); }
 }
 
 // Menerima seluruh daftar task dari UI, lalu memecahnya ke tabel master (activities)
 // dan transaksi (schedule_entries + PIC). Semua dalam SATU transaksi database.
 export async function PUT(req) {
+  const t = await getT();
   const { error } = await authorize({ module: MODULE });
   if (error) return error;
   try {
     const { tasks } = await req.json().catch(() => ({}));
-    if (!Array.isArray(tasks)) return fail('tasks harus array', 400);
+    if (!Array.isArray(tasks)) return fail(t('err.tasksArray'), 400);
 
     // --- master: aktivitas ---
     const activities = tasks.map((t, i) => ({
@@ -78,12 +81,12 @@ export async function PUT(req) {
     }));
     const ids = new Set();
     for (const a of activities) {
-      if (!validId(a.id)) return fail(`ID tidak valid: ${a.id} (harus bilangan bulat 1-${MAX_ID})`, 400);
-      if (ids.has(a.id)) return fail(`ID duplikat: ${a.id}`, 400);
+      if (!validId(a.id)) return fail(t('err.invalidId', { id: a.id, max: MAX_ID }), 400);
+      if (ids.has(a.id)) return fail(t('err.dupId', { id: a.id }), 400);
       ids.add(a.id);
     }
     for (const a of activities) {
-      if (a.parent_id !== null && (!validId(a.parent_id) || !ids.has(a.parent_id))) return fail(`Parent ID tidak ditemukan: ${a.parent_id}`, 400);
+      if (a.parent_id !== null && (!validId(a.parent_id) || !ids.has(a.parent_id))) return fail(t('err.parentNotFound', { id: a.parent_id }), 400);
     }
 
     // --- transaksi: hanya aktivitas paling bawah (leaf); induk dihitung otomatis oleh UI ---
@@ -97,7 +100,7 @@ export async function PUT(req) {
         for (const key of Object.keys(t[kind] || {})) {
           if (t[kind][key] !== true) continue;
           const period = keyToDate(key);
-          if (!period) return fail(`Format bulan tidak valid: ${key}`, 400);
+          if (!period) return fail(t('err.badMonth', { key }), 400);
           const d = t.details?.[kind]?.[key] || {};
           const initials = [...new Set((Array.isArray(d.pics) ? d.pics : d.pic ? [d.pic] : []).map((p) => String(p).trim().toUpperCase()).filter(Boolean))];
           entries.push({ activity_id, kind, period, remarks: String(d.remarks ?? '') });
@@ -111,7 +114,7 @@ export async function PUT(req) {
     const found = wanted.length ? (await query('select id, initials from core.users where initials = any($1::text[])', [wanted])).rows : [];
     const userId = new Map(found.map((u) => [u.initials, u.id]));
     const unknown = wanted.filter((w) => !userId.has(w));
-    if (unknown.length) return fail(`PIC tidak dikenal: ${unknown.join(', ')}. Tambahkan dulu di Kelola User.`, 400);
+    if (unknown.length) return fail(t('err.unknownPic', { list: unknown.join(', ') }), 400);
     const pics = picRefs.map((p) => ({ activity_id: p.activity_id, kind: p.kind, period: p.period, user_id: userId.get(p.initials) }));
 
     const stats = await withTransaction(async (c) => {
@@ -161,5 +164,5 @@ export async function PUT(req) {
     });
 
     return NextResponse.json({ ok: true, ...stats });
-  } catch (e) { console.error(e); return fail('Gagal menyimpan ke database.'); }
+  } catch (e) { console.error(e); return fail(t('err.saveFailed')); }
 }

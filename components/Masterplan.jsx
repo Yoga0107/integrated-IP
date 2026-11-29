@@ -6,6 +6,7 @@ import {
   GripVertical, Info, MessageSquare, MessageCircle, Pencil, PlusCircle, CloudLightning, Copy,
   Loader2, RefreshCw,
 } from 'lucide-react';
+import { useT } from '@/components/I18nProvider';
 
 // Antrian simpan: request PUT selalu berurutan agar tidak saling menimpa
 let saveChain = Promise.resolve();
@@ -23,7 +24,8 @@ function createIdAllocator(tasks) {
   next.remaining = MAX_ID - used.size;
   return next;
 }
-const idFull = (prev) => { queueMicrotask(() => alert('ID penuh: maksimal 9999 aktivitas.')); return prev; };
+const idFull = (prev, message) => { queueMicrotask(() => alert(message)); return prev; };
+const SYNC_KEYS = { 'Saved': 'saved', 'Saving...': 'saving', 'Loading...': 'loading', 'Error': 'error', 'Not Connected': 'notConnected', 'Unsaved Changes': 'waiting' };
 
 const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -38,6 +40,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
     const TaskRow = React.memo(({ 
       task, hasChildren, isTarget, dropPos, isDraggingThis, currentTaskWidth, currentRowWidth, columns, computedTaskCell, acts
     }) => {
+      const t = useT();
       return (
         <Fragment>
           <tr className={`group transition-colors ${isDraggingThis ? 'opacity-50' : 'hover:bg-slate-50'}`}>
@@ -47,14 +50,9 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
                 {isTarget && dropPos === 'after' && <div className="absolute bottom-0 left-0 right-0 h-1 bg-blue-500 z-30" />}
                 {isTarget && dropPos === 'inside' && <div className="absolute inset-0 bg-blue-500/10 pointer-events-none z-10" />}
                 
-                <div draggable onDragStart={(e) => acts.handleRowDragStart(e, task.id)} onDragEnd={acts.handleRowDragEnd} className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 mr-2 z-10 flex-shrink-0" title="Drag to reorder"><GripVertical size={16} /></div>
+                <div draggable onDragStart={(e) => acts.handleRowDragStart(e, task.id)} onDragEnd={acts.handleRowDragEnd} className="cursor-grab active:cursor-grabbing text-slate-300 hover:text-slate-600 mr-2 z-10 flex-shrink-0" title={t('mp.dragReorder')}><GripVertical size={16} /></div>
                 <button onClick={() => acts.toggleExpand(task.id)} className={`w-6 h-6 flex items-center justify-center mr-1 rounded hover:bg-slate-200 flex-shrink-0 z-10 ${!hasChildren && 'invisible'}`}>{task.isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}</button>
                 
-                {/* 
-                  PERUBAHAN DISINI: 
-                  Menghapus 'flex-1' dan 'w-auto' agar lebar bungkus ini hanya sebatas teks.
-                  Dengan begini, ikon aksi akan selalu nempel di sebelah kanan teks aktivitas.
-                */}
                 <div className="flex items-center gap-1 z-10">
                   <div className="grid items-center">
                     <span className={`invisible col-start-1 row-start-1 whitespace-pre px-1 py-1 pointer-events-none ${task.parentId === null ? 'font-bold text-base' : 'text-sm'}`}>{task.name || " "}</span>
@@ -64,15 +62,15 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
                 </div>
 
                 <div className="flex gap-1 ml-1 opacity-0 group-hover:opacity-100 z-10 flex-shrink-0 transition-opacity duration-200">
-                  <button onClick={(e) => { const inputEl = e.currentTarget.parentElement.previousElementSibling.querySelector('input'); if(inputEl) inputEl.focus(); }} className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title="Edit Activity Name"><Pencil size={16} /></button>
-                  <button onClick={() => acts.addSubtask(task.id)} className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title="Add Sub-activity"><PlusCircle size={16} /></button>
-                  <button onClick={() => acts.duplicateTask(task.id)} className="p-1 text-slate-400 hover:text-orange-600 hover:bg-orange-50 rounded" title="Duplicate Activity"><Copy size={16} /></button>
-                  <button onClick={() => acts.openTaskRemarkModal(task.id)} className="p-1 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded" title="Add/Edit Remarks"><MessageCircle size={16} /></button>
-                  <button onClick={() => acts.deleteTask(task.id)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded ml-1" title="Delete Activity"><Trash2 size={16} /></button>
+                  <button onClick={(e) => { const inputEl = e.currentTarget.parentElement.previousElementSibling.querySelector('input'); if(inputEl) inputEl.focus(); }} className="p-1 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded" title={t('mp.editName')}><Pencil size={16} /></button>
+                  <button onClick={() => acts.addSubtask(task.id)} className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded" title={t('mp.addSub')}><PlusCircle size={16} /></button>
+                  <button onClick={() => acts.duplicateTask(task.id)} className="p-1 text-slate-400 hover:text-orange-600 hover:bg-orange-50 rounded" title={t('mp.duplicate')}><Copy size={16} /></button>
+                  <button onClick={() => acts.openTaskRemarkModal(task.id)} className="p-1 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded" title={t('mp.editRemarks')}><MessageCircle size={16} /></button>
+                  <button onClick={() => acts.deleteTask(task.id)} className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded ml-1" title={t('mp.delete')}><Trash2 size={16} /></button>
                 </div>
               </div>
             </td>
-            <td className="p-2 border-b border-r border-slate-200 text-center text-xs font-semibold text-slate-500 bg-slate-50 align-middle sticky z-[20] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ width: currentRowWidth, minWidth: currentRowWidth, maxWidth: currentRowWidth, left: currentTaskWidth }}>Plan</td>
+            <td className="p-2 border-b border-r border-slate-200 text-center text-xs font-semibold text-slate-500 bg-slate-50 align-middle sticky z-[20] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ width: currentRowWidth, minWidth: currentRowWidth, maxWidth: currentRowWidth, left: currentTaskWidth }}>{t('mp.plan')}</td>
             {columns.map((col, colIndex) => {
               const isFilled = !!computedTaskCell.plan[col.key]?.isFilled;
               const cellClasses = hasChildren ? (isFilled ? 'bg-amber-300 cursor-not-allowed' : 'bg-slate-50/50 cursor-default') : (isFilled ? 'bg-amber-300 hover:bg-amber-400 cursor-grab active:cursor-grabbing' : 'hover:bg-slate-100 cursor-pointer');
@@ -84,7 +82,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
             })}
           </tr>
           <tr className="group hover:bg-slate-50 transition-colors">
-            <td className="p-2 border-b border-r border-slate-200 text-center text-xs font-semibold text-slate-500 bg-slate-50 align-middle sticky z-[20] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ width: currentRowWidth, minWidth: currentRowWidth, maxWidth: currentRowWidth, left: currentTaskWidth }}>Actual</td>
+            <td className="p-2 border-b border-r border-slate-200 text-center text-xs font-semibold text-slate-500 bg-slate-50 align-middle sticky z-[20] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ width: currentRowWidth, minWidth: currentRowWidth, maxWidth: currentRowWidth, left: currentTaskWidth }}>{t('mp.actual')}</td>
             {columns.map((col, colIndex) => {
               const isFilled = !!computedTaskCell.actual[col.key]?.isFilled;
               const cellClasses = hasChildren ? (isFilled ? 'bg-emerald-400 cursor-not-allowed' : 'bg-slate-50/50 cursor-default') : (isFilled ? 'bg-emerald-400 hover:bg-emerald-500 cursor-grab active:cursor-grabbing' : 'hover:bg-slate-100 cursor-pointer');
@@ -100,13 +98,15 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
     });
 
     export default function Masterplan() {
+      const t = useT();
+      const tRef = useRef(t); tRef.current = t; // callbacks dengan deps [] tetap memakai bahasa terbaru
       const getInitialDates = () => {
         const now = new Date(); const later = new Date(now.getFullYear(), now.getMonth() + 18, 1);
         return { sYear: now.getFullYear(), sMonth: MONTH_NAMES[now.getMonth()], eYear: later.getFullYear(), eMonth: MONTH_NAMES[later.getMonth()] };
       };
 
       const [tasks, setTasks] = useState([]);
-      const [picMaster, setPicMaster] = useState([]); // master PIC bersama (core.users)
+      const [picMaster, setPicMaster] = useState([]); // shared PIC master (core.users)
       const initialDates = useRef(getInitialDates()).current;
 
       const [startPeriod, setStartPeriod] = useState(`${initialDates.sYear}-${String(MONTH_NAMES.indexOf(initialDates.sMonth) + 1).padStart(2, '0')}`);
@@ -412,13 +412,13 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
         return flattenedData;
       }, [tasks, columns, searchTerm, filterType, isAllPicsSelected, selectedPICs, showOnlyChildren, computedCells, taskRelations]);
 
-      const addTask = useCallback(() => { setTasks(prev => { const id = createIdAllocator(prev)(); if (!id) return idFull(prev); return [...prev, { id, parentId: null, name: 'New Activity', remarks: '', plan: {}, actual: {}, details: { plan: {}, actual: {} }, isExpanded: true }]; }); }, []);
-      const addSubtask = useCallback((parentId) => { setTasks(prev => { const id = createIdAllocator(prev)(); if (!id) return idFull(prev); return prev.map(t => t.id === parentId ? { ...t, isExpanded: true } : t).concat({ id, parentId: parentId, name: 'New Sub-activity', remarks: '', plan: {}, actual: {}, details: { plan: {}, actual: {} }, isExpanded: true }); }); }, []);
+      const addTask = useCallback(() => { setTasks(prev => { const id = createIdAllocator(prev)(); if (!id) return idFull(prev, tRef.current('mp.idFull')); return [...prev, { id, parentId: null, name: tRef.current('mp.newActivity'), remarks: '', plan: {}, actual: {}, details: { plan: {}, actual: {} }, isExpanded: true }]; }); }, []);
+      const addSubtask = useCallback((parentId) => { setTasks(prev => { const id = createIdAllocator(prev)(); if (!id) return idFull(prev, tRef.current('mp.idFull')); return prev.map(t => t.id === parentId ? { ...t, isExpanded: true } : t).concat({ id, parentId: parentId, name: tRef.current('mp.newSubActivity'), remarks: '', plan: {}, actual: {}, details: { plan: {}, actual: {} }, isExpanded: true }); }); }, []);
       const duplicateTask = useCallback((taskId) => {
         setTasks(prev => {
           const getDescendants = (pId, all) => { const ch = all.filter(t => t.parentId === pId); let res = [...ch]; ch.forEach(c => { res = res.concat(getDescendants(c.id, all)); }); return res; };
           const src = prev.find(t => t.id === taskId); if (!src) return prev;
-          const desc = getDescendants(taskId, prev); const idMap = {}; const newTasks = []; const alloc = createIdAllocator(prev); if (alloc.remaining < 1 + desc.length) return idFull(prev);
+          const desc = getDescendants(taskId, prev); const idMap = {}; const newTasks = []; const alloc = createIdAllocator(prev); if (alloc.remaining < 1 + desc.length) return idFull(prev, tRef.current('mp.idFull'));
           const createCopy = (task) => { const newId = alloc(); idMap[task.id] = newId; return { ...JSON.parse(JSON.stringify(task)), id: newId, parentId: task.parentId ? (idMap[task.parentId] || task.parentId) : null, name: idMap[task.id] === idMap[taskId] ? `${task.name} (Copy)` : task.name }; };
           newTasks.push(createCopy(src)); desc.forEach(d => { newTasks.push(createCopy(d)); });
           const nextTasks = [...prev]; const srcIdx = nextTasks.findIndex(t => t.id === taskId);
@@ -443,7 +443,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
         const finalPics = cellDetailModal.picInput.split(',').map(p => p.trim()).filter(p => p !== '');
         
         if (finalPics.length === 0) {
-          setCellDetailModal(prev => ({ ...prev, error: 'PIC is required!' }));
+          setCellDetailModal(prev => ({ ...prev, error: t('mp.picRequired') }));
           return;
         }
 
@@ -451,7 +451,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
           const known = new Set(picMaster.map(p => p.initials));
           const unknown = finalPics.filter(p => !known.has(p));
           if (unknown.length > 0) {
-            setCellDetailModal(prev => ({ ...prev, error: `PIC tidak dikenal: ${unknown.join(', ')}` }));
+            setCellDetailModal(prev => ({ ...prev, error: t('err.unknownPic', { list: unknown.join(', ') }) }));
             return;
           }
         }
@@ -615,41 +615,41 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 shadow-sm transition-all">
                   {syncStatus === 'Saving...' || syncStatus === 'Loading...' ? <Loader2 size={14} className="animate-spin text-blue-500" /> : syncStatus === 'Error' || syncStatus === 'Not Connected' ? <CloudLightning size={14} className={syncStatus === 'Error' ? "text-red-500" : "text-amber-500"} /> : syncStatus === 'Unsaved Changes' ? <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></div> : <Check size={14} className="text-emerald-500" />}
-                  <span>{syncStatus === 'Unsaved Changes' ? 'Waiting...' : syncStatus}</span>
+                  <span>{t('mp.sync.' + (SYNC_KEYS[syncStatus] ?? 'error'))}</span>
                 </div>
-                <button onClick={addTask} className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold transition-colors shadow-sm ml-2"><Plus size={18} /> New Activity</button>
+                <button onClick={addTask} className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-semibold transition-colors shadow-sm ml-2"><Plus size={18} /> {t('mp.newActivity')}</button>
               </div>
             </div>
 
             <div className="mt-6 pt-6 border-t border-slate-100 flex flex-wrap gap-4 items-end">
               <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Calendar size={14} /> Start Period</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Calendar size={14} /> {t('mp.startPeriod')}</label>
                 <input type="month" value={startPeriod} onChange={(e) => startTransition(() => { setStartPeriod(e.target.value); })} className="w-36 px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white" />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Calendar size={14} /> End Period</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Calendar size={14} /> {t('mp.endPeriod')}</label>
                 <input type="month" value={endPeriod} onChange={(e) => startTransition(() => { setEndPeriod(e.target.value); })} className="w-36 px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white" />
               </div>
               <div className="w-full sm:w-auto">
-                <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Filter size={14} /> Content Filter</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Filter size={14} /> {t('mp.contentFilter')}</label>
                 <select value={filterType} onChange={(e) => startTransition(() => { setFilterType(e.target.value); })} className="min-w-[140px] px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white">
-                  <option value="all">All Activities</option>
-                  <option value="plan-only">Plan Only</option>
-                  <option value="actual-only">Actual Only</option>
-                  <option value="both">Plan & Actual</option>
-                  <option value="plan-or-actual">Plan or Actual</option>
-                  <option value="empty">Empty Schedule</option>
+                  <option value="all">{t('mp.allActivities')}</option>
+                  <option value="plan-only">{t('mp.planOnly')}</option>
+                  <option value="actual-only">{t('mp.actualOnly')}</option>
+                  <option value="both">{t('mp.planAndActual')}</option>
+                  <option value="plan-or-actual">{t('mp.planOrActual')}</option>
+                  <option value="empty">{t('mp.emptySchedule')}</option>
                 </select>
               </div>
               
               <div className="w-full sm:w-auto min-w-[180px] relative" ref={picDropdownRef}>
-                <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Users size={14} /> Search PIC</label>
+                <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Users size={14} /> {t('mp.searchPic')}</label>
                 <div onClick={() => setIsPicDropdownOpen(!isPicDropdownOpen)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm bg-white cursor-pointer flex justify-between items-center hover:border-slate-300">
-                  <span className={isAllPicsSelected ? "text-slate-800 font-medium" : (selectedPICs.length === 0 ? "text-slate-400 truncate" : "text-slate-800 font-medium")}>{isAllPicsSelected ? "All PICs" : (selectedPICs.length === 0 ? "None Selected" : `${selectedPICs.length} Selected`)}</span><ChevronDown size={16} className={`text-slate-400 transition-transform ${isPicDropdownOpen ? 'rotate-180' : ''}`} />
+                  <span className={isAllPicsSelected ? "text-slate-800 font-medium" : (selectedPICs.length === 0 ? "text-slate-400 truncate" : "text-slate-800 font-medium")}>{isAllPicsSelected ? t('mp.allPics') : (selectedPICs.length === 0 ? t('mp.noneSelected') : t('mp.nSelected', { n: selectedPICs.length }))}</span><ChevronDown size={16} className={`text-slate-400 transition-transform ${isPicDropdownOpen ? 'rotate-180' : ''}`} />
                 </div>
                 {isPicDropdownOpen && (
                   <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-xl z-[70] max-h-60 overflow-y-auto">
-                    {allPICs.length === 0 ? <div className="p-3 text-center text-sm text-slate-400 italic">No PICs found</div> : (
+                    {allPICs.length === 0 ? <div className="p-3 text-center text-sm text-slate-400 italic">{t('mp.noPicsFound')}</div> : (
                       <div className="p-1">
                         <div onClick={(e) => { 
                           e.stopPropagation(); 
@@ -663,7 +663,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
                             }
                           });
                         }} className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer border-b border-slate-100">
-                          <div className={`w-4 h-4 rounded border flex items-center justify-center ${isAllPicsSelected ? 'bg-blue-600 border-blue-600' : 'border-slate-300'}`}>{isAllPicsSelected && <Check size={12} className="text-white" strokeWidth={3} />}</div><span className="text-sm font-semibold text-slate-800">All PICs</span>
+                          <div className={`w-4 h-4 rounded border flex items-center justify-center ${isAllPicsSelected ? 'bg-blue-600 border-blue-600' : 'border-slate-300'}`}>{isAllPicsSelected && <Check size={12} className="text-white" strokeWidth={3} />}</div><span className="text-sm font-semibold text-slate-800">{t('mp.allPics')}</span>
                         </div>
                         {allPICs.map(pic => {
                           const isChecked = isAllPicsSelected || selectedPICs.includes(pic);
@@ -685,7 +685,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
                                 }
                               });
                             }} className="flex items-center gap-3 p-2 hover:bg-slate-50 rounded cursor-pointer">
-                              <div className={`w-4 h-4 rounded border flex items-center justify-center ${isChecked ? 'bg-blue-600 border-blue-600' : 'border-slate-300'}`}>{isChecked && <Check size={12} className="text-white" strokeWidth={3} />}</div><span className="text-sm text-slate-700 truncate">{pic}</span>
+                              <div className={`w-4 h-4 rounded border flex items-center justify-center ${isChecked ? 'bg-blue-600 border-blue-600' : 'border-slate-300'}`}>{isChecked && <Check size={12} className="text-white" strokeWidth={3} />}</div><span className="text-sm text-slate-700 truncate">{pic === 'No PIC' ? t('mp.noPic') : pic}</span>
                             </div>
                           );
                         })}
@@ -697,42 +697,42 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
 
               <div className="w-full sm:w-auto flex items-center gap-3">
                 <div className="w-full sm:w-56">
-                   <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Search size={14} /> Search Activity</label>
-                   <input type="text" placeholder="Activity name..." value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white" />
+                   <label className="block text-xs font-semibold text-slate-500 mb-1.5 flex items-center gap-1.5"><Search size={14} /> {t('mp.searchActivity')}</label>
+                   <input type="text" placeholder={t('mp.activityPh')} value={searchInput} onChange={(e) => setSearchInput(e.target.value)} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white" />
                 </div>
                 <div className="flex items-center gap-2 mt-5">
                   <input type="checkbox" id="childOnly" checked={showOnlyChildren} onChange={(e) => startTransition(() => { setShowOnlyChildren(e.target.checked); })} className="w-4 h-4 text-blue-600 rounded border-slate-300 cursor-pointer" />
-                  <label htmlFor="childOnly" className="text-sm font-medium text-slate-700 cursor-pointer">Child</label>
+                  <label htmlFor="childOnly" className="text-sm font-medium text-slate-700 cursor-pointer">{t('mp.child')}</label>
                 </div>
               </div>
               <div className="w-full sm:w-auto flex items-end gap-2">
-                <button onClick={() => { startTransition(() => { const defaults = getInitialDates(); setStartPeriod(`${defaults.sYear}-${String(MONTH_NAMES.indexOf(defaults.sMonth) + 1).padStart(2, '0')}`); setEndPeriod(`${defaults.eYear}-${String(MONTH_NAMES.indexOf(defaults.eMonth) + 1).padStart(2, '0')}`); setSearchInput(''); setSearchTerm(''); setSelectedPICs([]); setIsAllPicsSelected(true); setFilterType('all'); setShowOnlyChildren(false); setTasks(prev => prev.map(t => ({...t, isExpanded: true}))); }); }} className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium border border-slate-200"><RefreshCw size={14} /> Reset</button>
+                <button onClick={() => { startTransition(() => { const defaults = getInitialDates(); setStartPeriod(`${defaults.sYear}-${String(MONTH_NAMES.indexOf(defaults.sMonth) + 1).padStart(2, '0')}`); setEndPeriod(`${defaults.eYear}-${String(MONTH_NAMES.indexOf(defaults.eMonth) + 1).padStart(2, '0')}`); setSearchInput(''); setSearchTerm(''); setSelectedPICs([]); setIsAllPicsSelected(true); setFilterType('all'); setShowOnlyChildren(false); setTasks(prev => prev.map(t => ({...t, isExpanded: true}))); }); }} className="w-full sm:w-auto flex items-center justify-center gap-1.5 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium border border-slate-200"><RefreshCw size={14} /> {t('mp.reset')}</button>
               </div>
             </div>
           </div>
 
           {!dataLoaded ? (
-            <div className="flex-1 w-full flex flex-col items-center justify-center p-12 bg-white rounded-xl shadow-sm border border-slate-200"><Loader2 size={32} className="animate-spin text-blue-500 mb-4" /><p className="text-slate-600 font-medium">{syncStatus === 'Error' ? 'Gagal memuat database. Cek koneksi database lalu refresh halaman.' : 'Loading database...'}</p></div>
+            <div className="flex-1 w-full flex flex-col items-center justify-center p-12 bg-white rounded-xl shadow-sm border border-slate-200"><Loader2 size={32} className="animate-spin text-blue-500 mb-4" /><p className="text-slate-600 font-medium">{syncStatus === 'Error' ? t('mp.loadFailed') : t('mp.loading')}</p></div>
           ) : (
           <div className={`flex-1 min-h-0 w-full overflow-auto bg-white rounded-xl shadow-sm border border-slate-200 relative z-10 transition-opacity duration-200 ${isPending ? 'opacity-50' : 'opacity-100'}`}>
             <table className="border-separate border-spacing-0 min-w-max w-full">
               <thead>
                 <tr className="bg-slate-100 text-slate-700 text-xs">
                   <th className="sticky top-0 left-0 bg-slate-100 p-3 border-b border-r border-slate-200 text-center whitespace-nowrap z-[50] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] font-semibold" style={{ width: currentTaskWidth, minWidth: currentTaskWidth, maxWidth: currentTaskWidth }}>
-                    Activity & Sub-activity <div onMouseDown={(e) => startResize(e, 'task')} className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-500 z-30 touch-none" />
+                    {t('mp.activityHeader')} <div onMouseDown={(e) => startResize(e, 'task')} className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-500 z-30 touch-none" />
                   </th>
                   <th className="sticky top-0 bg-slate-100 p-3 border-b border-r border-slate-200 text-center font-semibold z-[45] shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)]" style={{ width: currentRowWidth, minWidth: currentRowWidth, maxWidth: currentRowWidth, left: currentTaskWidth }}>
-                    Plan/Actual <div onMouseDown={(e) => startResize(e, 'row')} className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-500 z-30 touch-none" />
+                    {t('mp.planActual')} <div onMouseDown={(e) => startResize(e, 'row')} className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-500 z-30 touch-none" />
                   </th>
                   {columns.map(col => (
                     <th key={`${col.year}-${col.month}`} className="sticky top-0 bg-slate-100 p-2 border-b border-r border-slate-200 text-center z-[40]" style={{ width: colWidths[col.key] || 60, minWidth: colWidths[col.key] || 60, maxWidth: colWidths[col.key] || 60 }}>
-                      <div className="text-[10px] text-slate-500">{col.year}</div><div className="text-xs font-bold">{col.month}</div><div onMouseDown={(e) => startResize(e, col.key)} className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-500 z-30 touch-none" />
+                      <div className="text-[10px] text-slate-500">{col.year}</div><div className="text-xs font-bold">{t('month.' + col.month)}</div><div onMouseDown={(e) => startResize(e, col.key)} className="absolute right-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-blue-500 z-30 touch-none" />
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {visibleTasks.length === 0 ? <tr><td colSpan={2 + columns.length} className="p-8 text-center text-slate-400">No activities found. Try adjusting the filters or add a new activity.</td></tr> : 
+                {visibleTasks.length === 0 ? <tr><td colSpan={2 + columns.length} className="p-8 text-center text-slate-400">{t('mp.noActivities')}</td></tr> : 
                  visibleTasks.map((task) => (
                     <TaskRow 
                       key={task.id} 
@@ -755,21 +755,21 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
           )}
 
           {tooltip && (
-            <div className="fixed z-[100] flex flex-col bg-slate-900 text-white text-xs rounded-lg p-3 w-56 shadow-2xl transform -translate-x-1/2 -translate-y-full border border-slate-700 pointer-events-auto" style={{ top: tooltip.y - 10, left: tooltip.x }} onMouseEnter={() => { if (tooltipTimeout.current) clearTimeout(tooltipTimeout.current); }} onMouseLeave={hideTooltip}>
-              {tooltip.isTask ? <><div className="font-bold border-b border-slate-700 pb-2 mb-2 truncate text-blue-300">{tooltip.title}</div><div className="whitespace-pre-wrap">{tooltip.remarks || 'No remarks provided.'}</div><div className="text-[10px] text-slate-400 mt-3 pt-2 border-t border-slate-800/50 italic text-center cursor-pointer hover:text-blue-300" onClick={() => { openTaskRemarkModal(tooltip.taskId); hideTooltip(); }}>(Click here to edit remarks)</div></> : <><div className="font-bold border-b border-slate-700 pb-2 mb-2 text-blue-300">PIC: {tooltip.pics?.length > 0 ? tooltip.pics.join(', ') : '-'}</div><div className="whitespace-pre-wrap">{tooltip.remarks || 'No remarks provided.'}</div>{!tooltip.hasChildren ? <div className="text-[10px] text-slate-400 mt-3 pt-2 border-t border-slate-800/50 italic text-center cursor-pointer hover:text-blue-300" onClick={() => { openCellDetailModal(tooltip.taskId, tooltip.type, tooltip.monthKey); hideTooltip(); }}>(Click cell to edit or clear)</div> : <div className="text-[10px] text-red-400 mt-3 pt-2 border-t border-slate-800/50 italic text-center">(Editing disabled: has sub-activities)</div>}</>}
-              <div className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-slate-900"></div>
+            <div className="fixed z-[100] flex flex-col bg-[#0f172a] text-white text-xs rounded-lg p-3 w-56 shadow-2xl transform -translate-x-1/2 -translate-y-full border border-[#334155] pointer-events-auto" style={{ top: tooltip.y - 10, left: tooltip.x }} onMouseEnter={() => { if (tooltipTimeout.current) clearTimeout(tooltipTimeout.current); }} onMouseLeave={hideTooltip}>
+              {tooltip.isTask ? <><div className="font-bold border-b border-[#334155] pb-2 mb-2 truncate text-blue-300">{tooltip.title}</div><div className="whitespace-pre-wrap">{tooltip.remarks}</div></> : <><div className="font-bold border-b border-[#334155] pb-2 mb-2 text-blue-300">PIC: {tooltip.pics?.length > 0 ? tooltip.pics.join(', ') : '-'}</div><div className="whitespace-pre-wrap">{tooltip.remarks}</div></>}
+              <div className="absolute top-full left-1/2 -translate-x-1/2 border-[6px] border-transparent border-t-[#0f172a]"></div>
             </div>
           )}
           
           {cellDetailModal && (
-            <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
               <div className="bg-white rounded-xl shadow-2xl w-full max-w-sm overflow-hidden animate-in fade-in zoom-in-95 duration-200">
                 <div className="flex justify-between items-center p-4 border-b border-slate-100 bg-slate-50">
                   <h3 className="font-semibold text-slate-800 flex items-center gap-2">
                     <Layers size={16} className="text-blue-600"/>
-                    Cell Details 
+                    {t('mp.cellDetails')}
                     <span className="text-[10px] font-bold text-slate-600 bg-slate-200 px-2 py-0.5 rounded-full uppercase tracking-wider ml-1">
-                      {cellDetailModal.type} • {cellDetailModal.monthKey ? `${cellDetailModal.monthKey.split('-')[1]} ${cellDetailModal.monthKey.split('-')[0]}` : ''}
+                      {t('mp.' + cellDetailModal.type)} • {cellDetailModal.monthKey ? `${t('month.' + cellDetailModal.monthKey.split('-')[1])} ${cellDetailModal.monthKey.split('-')[0]}` : ''}
                     </span>
                   </h3>
                   <button onClick={() => setCellDetailModal(null)} className="text-slate-400 hover:text-slate-700"><X size={18} /></button>
@@ -783,7 +783,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
                       const toggle = (ini) => setCellDetailModal({ ...cellDetailModal, error: '', picInput: (selected.includes(ini) ? selected.filter(x => x !== ini) : [...selected, ini]).join(', ') });
                       return (
                         <div className={`flex flex-wrap gap-1.5 max-h-36 overflow-y-auto p-2 border rounded-lg ${cellDetailModal.error ? 'border-red-400 ring-1 ring-red-400' : 'border-slate-200'}`}>
-                          {options.length === 0 && <span className="text-xs text-slate-400">Belum ada PIC. Minta admin menambahkannya di Kelola User.</span>}
+                          {options.length === 0 && <span className="text-xs text-slate-400">{t('mp.noPicsAvailable')}</span>}
                           {options.map(p => (
                             <button type="button" key={p.initials} title={p.fullName || p.initials} onClick={() => toggle(p.initials)} className={`px-2.5 py-1 rounded-full text-xs font-semibold border transition-colors ${selected.includes(p.initials) ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}`}>{p.initials}</button>
                           ))}
@@ -793,24 +793,24 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
                     {cellDetailModal.error && <p className="text-red-500 text-xs mt-1.5 font-medium">{cellDetailModal.error}</p>}
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-slate-500 mb-1.5">Remarks</label>
-                    <textarea value={cellDetailModal.remarks} onChange={(e) => setCellDetailModal({...cellDetailModal, remarks: e.target.value})} placeholder="Add notes here..." className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-blue-500 resize-none" rows={3} />
+                    <label className="block text-xs font-semibold text-slate-500 mb-1.5">{t('mp.remarks')}</label>
+                    <textarea value={cellDetailModal.remarks} onChange={(e) => setCellDetailModal({...cellDetailModal, remarks: e.target.value})} className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-blue-500 resize-none" rows={3} />
                   </div>
                 </div>
                 <div className="p-4 border-t bg-slate-50 flex justify-between gap-2">
-                  <div>{cellDetailModal.isFilled && <button onClick={clearCellDetails} className="px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-1.5"><Trash2 size={14}/> Clear</button>}</div>
-                  <div className="flex gap-2"><button onClick={() => setCellDetailModal(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded-lg transition-colors">Cancel</button><button onClick={saveCellDetails} className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors">Save</button></div>
+                  <div>{cellDetailModal.isFilled && <button onClick={clearCellDetails} className="px-3 py-2 text-sm text-red-600 hover:bg-red-50 rounded-lg flex items-center gap-1.5"><Trash2 size={14}/> {t('mp.clear')}</button>}</div>
+                  <div className="flex gap-2"><button onClick={() => setCellDetailModal(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded-lg transition-colors">{t('common.cancel')}</button><button onClick={saveCellDetails} className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors">{t('common.save')}</button></div>
                 </div>
               </div>
             </div>
           )}
           
           {taskRemarkModal && (
-            <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
+            <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-4">
               <div className="bg-white rounded-xl shadow-2xl w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
-                <div className="flex justify-between items-center p-4 border-b border-slate-100 bg-slate-50"><h3 className="font-semibold text-slate-800 flex items-center gap-2"><MessageSquare size={16} className="text-blue-600"/>Activity Remarks</h3><button onClick={() => setTaskRemarkModal(null)} className="text-slate-400 hover:text-slate-700"><X size={18} /></button></div>
-                <div className="p-5"><label className="block text-xs font-semibold text-slate-500 mb-2">Remarks</label><textarea value={taskRemarkModal.remarks} onChange={(e) => setTaskRemarkModal({...taskRemarkModal, remarks: e.target.value})} placeholder="Write detailed description or remarks here..." className="w-full px-3 py-3 border border-slate-200 rounded-lg text-sm outline-none focus:ring-blue-500 resize-none" rows={6} /></div>
-                <div className="p-4 border-t bg-slate-50 flex justify-end gap-2"><button onClick={() => setTaskRemarkModal(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded-lg transition-colors">Cancel</button><button onClick={saveTaskRemarks} className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors">Save</button></div>
+                <div className="flex justify-between items-center p-4 border-b border-slate-100 bg-slate-50"><h3 className="font-semibold text-slate-800 flex items-center gap-2"><MessageSquare size={16} className="text-blue-600"/>{t('mp.activityRemarks')}</h3><button onClick={() => setTaskRemarkModal(null)} className="text-slate-400 hover:text-slate-700"><X size={18} /></button></div>
+                <div className="p-5"><label className="block text-xs font-semibold text-slate-500 mb-2">{t('mp.remarks')}</label><textarea value={taskRemarkModal.remarks} onChange={(e) => setTaskRemarkModal({...taskRemarkModal, remarks: e.target.value})} className="w-full px-3 py-3 border border-slate-200 rounded-lg text-sm outline-none focus:ring-blue-500 resize-none" rows={6} /></div>
+                <div className="p-4 border-t bg-slate-50 flex justify-end gap-2"><button onClick={() => setTaskRemarkModal(null)} className="px-4 py-2 text-sm text-slate-600 hover:bg-slate-200 rounded-lg transition-colors">{t('common.cancel')}</button><button onClick={saveTaskRemarks} className="px-4 py-2 text-sm bg-blue-600 hover:bg-blue-700 text-white rounded-lg transition-colors">{t('common.save')}</button></div>
               </div>
             </div>
           )}

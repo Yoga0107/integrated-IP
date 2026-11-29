@@ -1,9 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { Factory, KeyRound, LogOut, Users } from 'lucide-react';
+import { usePathname } from 'next/navigation';
+import { ArrowLeft, Factory, KeyRound, LogOut, Users } from 'lucide-react';
+import Preferences from '@/components/Preferences';
+import { useT } from '@/components/I18nProvider';
 
 export default function Topbar({ name, email, admin }) {
+  const t = useT();
+  const pathname = usePathname();
   const logout = async () => {
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.href = '/login';
@@ -12,18 +17,24 @@ export default function Topbar({ name, email, admin }) {
 
   return (
     <header className="flex-shrink-0 bg-white border-b border-slate-200 px-3 md:px-4 py-2 flex items-center justify-between gap-3">
-      <div className="flex items-center gap-4 min-w-0">
+      <div className="flex items-center gap-2 md:gap-4 min-w-0">
+        {pathname !== '/' && (
+          <Link href="/" className={`${link} border border-slate-200 flex-shrink-0`}>
+            <ArrowLeft size={14} /> {t('nav.home')}
+          </Link>
+        )}
         <Link href="/" className="flex items-center gap-2 font-bold text-slate-900 min-w-0">
           <Factory size={20} className="text-blue-600 flex-shrink-0" />
-          <span className="truncate hidden md:inline">Industrial Performance Integrated System</span>
-          <span className="md:hidden">IPIS</span>
+          <span className="truncate hidden lg:inline">Industrial Performance Integrated System</span>
+          <span className="lg:hidden">IPIS</span>
         </Link>
-        {admin && <Link href="/modules/user-management" className={link}><Users size={14} /> Kelola User</Link>}
+        {admin && <Link href="/modules/user-management" className={`${link} hidden sm:flex`}><Users size={14} /> {t('module.user-management')}</Link>}
       </div>
       <div className="flex items-center gap-1 flex-shrink-0">
-        <span className="text-xs text-slate-500 hidden sm:inline mr-2 truncate max-w-[220px]" title={email}>{name || email}</span>
-        <Link href="/change-password" className={link}><KeyRound size={14} /> <span className="hidden sm:inline">Ganti Password</span></Link>
-        <button onClick={logout} className={link}><LogOut size={14} /> Logout</button>
+        <span className="text-xs text-slate-500 hidden md:inline mr-2 truncate max-w-[200px]" title={email}>{name || email}</span>
+        <Preferences className="mr-1" />
+        <Link href="/change-password" className={link} title={t('nav.changePassword')}><KeyRound size={14} /> <span className="hidden xl:inline">{t('nav.changePassword')}</span></Link>
+        <button onClick={logout} className={link} title={t('nav.logout')}><LogOut size={14} /> <span className="hidden sm:inline">{t('nav.logout')}</span></button>
       </div>
     </header>
   );
