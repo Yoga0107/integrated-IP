@@ -6,10 +6,12 @@
 --   core.*  MASTER INTI + sistem. Dipakai bersama semua modul. Satu sumber kebenaran.
 --           modules, users (= PIC), user_module_access, sessions
 --   ipm.*   KHUSUS modul IP Masterplan (prefix schema = id modul).
---           activities           -> master modul (hierarki aktivitas)
+--           sheets               -> master sheet (IP / DP / dst.)
+--           activities           -> master modul (hierarki aktivitas, punya sheet_id)
 --           schedule_entries     -> TRANSAKSI (Plan/Actual per aktivitas per bulan)
 --           schedule_entry_pics  -> relasi transaksi <-> master user (PIC)
 --   itm.*   KHUSUS modul IP Task Management.
+--           sheets               -> master sheet (IP / DP / dst.)
 --           statuses             -> master/lookup status tugas
 --           tasks                -> master modul (hierarki tugas)
 --           task_checklist_items -> detail tugas (checklist)
@@ -52,8 +54,8 @@ create table if not exists core.modules (
 alter table core.modules add column if not exists admin_only boolean not null default false;
 alter table core.modules add column if not exists everyone   boolean not null default false;
 insert into core.modules (id, name, admin_only, everyone) values
-  ('ip-masterplan',      'IP Masterplan',      false, false),
-  ('ip-task-management', 'IP Task Management', false, false),
+  ('ip-masterplan',      'IP & DP Masterplan',      false, false),
+  ('ip-task-management', 'IP & DP Task Management', false, false),
   ('profile',            'Profile',            false, true),
   ('user-management',    'User Management',    true,  false)
 on conflict (id) do update set name = excluded.name, admin_only = excluded.admin_only, everyone = excluded.everyone;
@@ -191,6 +193,24 @@ create table if not exists ipm.schedule_entry_pics (
 );
 create index if not exists schedule_entry_pics_user_idx on ipm.schedule_entry_pics (user_id);
 
+-- ---------- Sheet (pemisah Industrial Performance / Digital Production, dst.) ----------
+-- Setiap aktivitas milik tepat satu sheet. Sheet bisa ditambah/diubah/dihapus dari UI.
+create table if not exists ipm.sheets (
+  id         integer     primary key check (id between 1 and 999),
+  name       text        not null check (length(btrim(name)) between 1 and 60),
+  sort_order integer     not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+insert into ipm.sheets (id, name, sort_order) values
+  (1, 'Industrial Performance', 1), (2, 'Digital Production', 2)
+on conflict (id) do nothing;
+alter table ipm.activities add column if not exists sheet_id integer not null default 1 references ipm.sheets (id) on delete cascade;
+create index if not exists activities_sheet_idx on ipm.activities (sheet_id);
+drop trigger if exists sheets_updated_at on ipm.sheets;
+create trigger sheets_updated_at before update on ipm.sheets
+for each row execute function core.set_updated_at();
+
 drop trigger if exists activities_updated_at on ipm.activities;
 create trigger activities_updated_at before update on ipm.activities
 for each row execute function core.set_updated_at();
@@ -260,6 +280,24 @@ create table if not exists itm.task_segments (
 );
 create index if not exists task_segments_date_idx on itm.task_segments (work_date);
 
+-- Sheet (pemisah Industrial Performance / Digital Production, dst.). Tugas utama (root) milik satu sheet;
+-- seluruh sub-tugasnya otomatis ikut sheet root-nya (divalidasi di API).
+create table if not exists itm.sheets (
+  id         integer     primary key check (id between 1 and 999),
+  name       text        not null check (length(btrim(name)) between 1 and 60),
+  sort_order integer     not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+insert into itm.sheets (id, name, sort_order) values
+  (1, 'Industrial Performance', 1), (2, 'Digital Production', 2)
+on conflict (id) do nothing;
+alter table itm.tasks add column if not exists sheet_id integer not null default 1 references itm.sheets (id) on delete cascade;
+create index if not exists tasks_sheet_idx on itm.tasks (sheet_id);
+drop trigger if exists itm_sheets_updated_at on itm.sheets;
+create trigger itm_sheets_updated_at before update on itm.sheets
+for each row execute function core.set_updated_at();
+
 drop trigger if exists tasks_updated_at on itm.tasks;
 create trigger tasks_updated_at before update on itm.tasks
 for each row execute function core.set_updated_at();
@@ -274,10 +312,12 @@ alter table core.modules           enable row level security;
 alter table core.users             enable row level security;
 alter table core.user_module_access enable row level security;
 alter table core.sessions          enable row level security;
+alter table ipm.sheets             enable row level security;
 alter table ipm.activities         enable row level security;
 alter table ipm.schedule_entries   enable row level security;
 alter table ipm.schedule_entry_pics enable row level security;
 alter table itm.statuses             enable row level security;
+alter table itm.sheets               enable row level security;
 alter table itm.tasks                enable row level security;
 alter table itm.task_checklist_items enable row level security;
 alter table itm.task_pics            enable row level security;

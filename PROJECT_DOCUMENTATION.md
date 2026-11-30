@@ -1,7 +1,7 @@
 # Dokumentasi Proyek IPIS
 
 ## Ringkasan
-**IPIS (Industrial Performance Integrated System)** adalah platform internal berbasis web untuk modul-modul kinerja industri. Saat ini mencakup modul **IP Masterplan**, **IP Task Management**, dan **User Management** (khusus admin).
+**IPIS (Industrial Performance Integrated System)** adalah platform internal berbasis web untuk modul-modul kinerja industri. Saat ini mencakup modul **IP & DP Masterplan**, **IP & DP Task Management**, dan **User Management** (khusus admin).
 
 - **Stack**: Next.js 15 (App Router), React 19, PostgreSQL via `pg`, Tailwind CSS, `lucide-react`.
 - **Auth**: autentikasi custom aplikasi (tanpa Supabase Auth/supabase-js), sesi di cookie httpOnly + hash token di DB.
@@ -124,14 +124,16 @@ Skema didefinisikan di `db/schema.sql`, idempotent.
 - `core.user_module_access`: relasi user-modul; modul `admin_only` ditolak trigger.
 - `core.sessions`: hash token sesi, expiry, FK ke user.
 
-### IP Masterplan (`ipm`)
-- `ipm.activities`: hierarki aktivitas master.
+### IP & DP Masterplan (`ipm`)
+- `ipm.sheets`: master sheet (default: *Industrial Performance* dan *Digital Production*; bisa ditambah/diubah/dihapus dari UI).
+- `ipm.activities`: hierarki aktivitas master; setiap baris punya `sheet_id` (sub-aktivitas wajib satu sheet dengan induknya).
 - `ipm.schedule_entries`: transaksi Plan/Actual per aktivitas per bulan (`period` tanggal 1).
 - `ipm.schedule_entry_pics`: relasi entry ke `core.users`.
 
-### IP Task Management (`itm`)
+### IP & DP Task Management (`itm`)
+- `itm.sheets`: master sheet (default sama seperti `ipm.sheets`).
 - `itm.statuses`: lookup status tugas.
-- `itm.tasks`: hierarki tugas; leaf menyimpan due/status/PIC/checklist/segment.
+- `itm.tasks`: hierarki tugas, `sheet_id` ditentukan oleh tugas utama (root) dan diwarisi sub-tugasnya; leaf menyimpan due/status/PIC/checklist/segment.
 - `itm.task_checklist_items`: checklist item per task.
 - `itm.task_pics`: relasi task ke `core.users`.
 - `itm.task_segments`: transaksi jam kerja harian per task (`unique(task_id, work_date)`).
@@ -142,8 +144,8 @@ Registry: `lib/modules.js`
 
 | ID | Nama | Admin Only | Path |
 |---|---|---:|---|
-| `ip-masterplan` | IP Masterplan | No | `/modules/ip-masterplan` |
-| `ip-task-management` | IP Task Management | No | `/modules/ip-task-management` |
+| `ip-masterplan` | IP & DP Masterplan | No | `/modules/ip-masterplan` |
+| `ip-task-management` | IP & DP Task Management | No | `/modules/ip-task-management` |
 | `user-management` | User Management | Yes | `/modules/user-management` |
 
 Aturan akses:
@@ -169,11 +171,11 @@ Semua endpoint sensitif memakai `authorize()` dari DAL.
 - Juga ada route admin setara: `/api/admin/users...` (dipakai legacy/admin).
 - Fitur: tambah orang/PIC, grant login, set role, assign modul assignable, reset password sementara, disable/enable, proteksi self-disable/demote.
 
-### IP Masterplan
+### IP & DP Masterplan
 - `GET /api/modules/ip-masterplan/tasks`: bentuk tree/flat UI-friendly dengan plan/actual/details per bulan.
 - `PUT /api/modules/ip-masterplan/tasks`: menerima seluruh task dari UI, validasi ID/parent/month/PIC, simpan atomik via transaksi; memecah ke `ipm.activities`, `ipm.schedule_entries`, `ipm.schedule_entry_pics`.
 
-### IP Task Management
+### IP & DP Task Management
 - `GET /api/modules/ip-task-management/tasks`: kembalikan pohon task + checklist + segments.
 - `PUT /api/modules/ip-task-management/tasks`: menerima seluruh pohon, flatten/validasi, simpan atomik ke `itm.tasks`, checklist, task_pics, task_segments.
 
@@ -217,3 +219,14 @@ Semua endpoint sensitif memakai `authorize()` dari DAL.
 - **IP Masterplan**: `npm run migrate -- ./IP_Masterplan.xlsx` atau `--from-db` dari `public.ipm_tasks` lama.
 - **IP Task Management**: `npm run migrate:tasks -- ./IP_Task_Management.xlsx` (`--force` untuk menimpa; `MIGRATE_TZ` default `Asia/Jakarta`).
 - Migrasi PIC teks lama akan membuat/mencocokkan master orang di `core.users`.
+
+## Sheet (IP vs DP)
+
+Kedua modul (IP & DP Masterplan, IP & DP Task Management) memiliki tab **sheet** untuk memisahkan data
+*Industrial Performance* dan *Digital Production* (dan sheet lain bila ditambah).
+
+- `GET` kedua endpoint kini mengembalikan `{ sheets: [{id, name}], tasks: [...] }`; tiap aktivitas/tugas utama membawa `sheetId`.
+- `PUT` menerima `{ sheets, tasks }`. Sheet yang tidak ada di daftar dihapus beserta isinya (satu transaksi). Minimal 1 sheet.
+- ID aktivitas/tugas tetap **unik lintas sheet** (1..9999); UI memuat semua sheet sekaligus dan hanya menampilkan sheet aktif.
+- Komponen UI bersama: `components/SheetTabs.jsx`; validasi server bersama: `lib/sheets.js`.
+- Upgrade: jalankan ulang `npm run db:setup`. Data lama otomatis masuk sheet `Industrial Performance` (id 1). Skrip migrasi Excel juga mengisi sheet id 1.

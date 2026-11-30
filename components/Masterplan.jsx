@@ -7,6 +7,7 @@ import {
   Loader2, RefreshCw,
 } from 'lucide-react';
 import { useT } from '@/components/I18nProvider';
+import SheetTabs, { nextSheetId } from '@/components/SheetTabs';
 
 // Antrian simpan: request PUT selalu berurutan agar tidak saling menimpa
 let saveChain = Promise.resolve();
@@ -105,7 +106,14 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
         return { sYear: now.getFullYear(), sMonth: MONTH_NAMES[now.getMonth()], eYear: later.getFullYear(), eMonth: MONTH_NAMES[later.getMonth()] };
       };
 
-      const [tasks, setTasks] = useState([]);
+      // allTasks = SELURUH aktivitas (semua sheet) = yang disimpan ke server. `tasks` = hanya aktivitas milik sheet aktif;
+      // seluruh tampilan/perhitungan memakai `tasks`, sedangkan setTasks tetap mengubah allTasks (ID unik lintas sheet).
+      const [allTasks, setTasks] = useState([]);
+      const [sheets, setSheets] = useState([]);
+      const [activeSheetId, setActiveSheetId] = useState(null);
+      const activeSheetRef = useRef(null); activeSheetRef.current = activeSheetId;
+      const tasks = useMemo(() => allTasks.filter((x) => x.sheetId === activeSheetId), [allTasks, activeSheetId]);
+      const sheetCounts = useMemo(() => { const c = {}; allTasks.forEach((x) => { c[x.sheetId] = (c[x.sheetId] || 0) + 1; }); return c; }, [allTasks]);
       const [picMaster, setPicMaster] = useState([]); // shared PIC master (core.users)
       const initialDates = useRef(getInitialDates()).current;
 
@@ -186,9 +194,13 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
             const res = await fetch('/api/modules/ip-masterplan/tasks', { cache: 'no-store' });
             if (res.status === 401) { window.location.href = '/login'; return; }
             if (!res.ok) throw new Error(await res.text());
-            const rows = await res.json();
+            const data = await res.json();
+            const rows = Array.isArray(data?.tasks) ? data.tasks : [];
+            const loadedSheets = Array.isArray(data?.sheets) ? data.sheets : [];
             fetch('/api/core/pics', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])).then(setPicMaster).catch(() => {});
-            startTransition(() => { setTasks(rows); });
+            let remembered = null; try { remembered = Number(localStorage.getItem('ipis.mp.sheet')); } catch {}
+            const initial = loadedSheets.find((x) => x.id === remembered) ?? loadedSheets[0];
+            startTransition(() => { setTasks(rows); setSheets(loadedSheets); setActiveSheetId(initial ? initial.id : null); });
             setSyncStatus('Saved'); setDataLoaded(true);
           } catch (e) {
             // dataLoaded sengaja tetap false: mencegah auto-save menimpa DB dengan data kosong
@@ -198,11 +210,11 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
         loadData();
       }, []);
 
-      const saveToServer = useCallback((dataToSave) => {
+      const saveToServer = useCallback((dataToSave, sheetsToSave) => {
           setSyncStatus('Saving...');
           saveChain = saveChain.then(async () => {
             try {
-              const res = await fetch('/api/modules/ip-masterplan/tasks', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tasks: dataToSave }) });
+              const res = await fetch('/api/modules/ip-masterplan/tasks', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sheets: sheetsToSave, tasks: dataToSave }) });
               if (res.status === 401) { window.location.href = '/login'; return; }
             if (!res.ok) throw new Error(await res.text());
               setSyncStatus('Saved');
@@ -215,9 +227,9 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
         if (isFirstLoad.current) { isFirstLoad.current = false; return; }
         setSyncStatus('Unsaved Changes');
         if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-        saveTimeoutRef.current = setTimeout(() => { saveToServer(tasks); }, 1500); 
+        saveTimeoutRef.current = setTimeout(() => { saveToServer(allTasks, sheets); }, 1500); 
         return () => clearTimeout(saveTimeoutRef.current);
-      }, [tasks, dataLoaded, saveToServer]);
+      }, [allTasks, sheets, dataLoaded, saveToServer]);
 
       const computedCells = useMemo(() => {
         const map = {}; const taskMap = {}; const childrenMap = {};
@@ -412,8 +424,8 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
         return flattenedData;
       }, [tasks, columns, searchTerm, filterType, isAllPicsSelected, selectedPICs, showOnlyChildren, computedCells, taskRelations]);
 
-      const addTask = useCallback(() => { setTasks(prev => { const id = createIdAllocator(prev)(); if (!id) return idFull(prev, tRef.current('mp.idFull')); return [...prev, { id, parentId: null, name: tRef.current('mp.newActivity'), remarks: '', plan: {}, actual: {}, details: { plan: {}, actual: {} }, isExpanded: true }]; }); }, []);
-      const addSubtask = useCallback((parentId) => { setTasks(prev => { const id = createIdAllocator(prev)(); if (!id) return idFull(prev, tRef.current('mp.idFull')); return prev.map(t => t.id === parentId ? { ...t, isExpanded: true } : t).concat({ id, parentId: parentId, name: tRef.current('mp.newSubActivity'), remarks: '', plan: {}, actual: {}, details: { plan: {}, actual: {} }, isExpanded: true }); }); }, []);
+      const addTask = useCallback(() => { setTasks(prev => { const id = createIdAllocator(prev)(); if (!id) return idFull(prev, tRef.current('mp.idFull')); return [...prev, { id, sheetId: activeSheetRef.current, parentId: null, name: tRef.current('mp.newActivity'), remarks: '', plan: {}, actual: {}, details: { plan: {}, actual: {} }, isExpanded: true }]; }); }, []);
+      const addSubtask = useCallback((parentId) => { setTasks(prev => { const id = createIdAllocator(prev)(); if (!id) return idFull(prev, tRef.current('mp.idFull')); const parentSheetId = prev.find(p => p.id === parentId)?.sheetId ?? activeSheetRef.current; return prev.map(t => t.id === parentId ? { ...t, isExpanded: true } : t).concat({ id, sheetId: parentSheetId, parentId: parentId, name: tRef.current('mp.newSubActivity'), remarks: '', plan: {}, actual: {}, details: { plan: {}, actual: {} }, isExpanded: true }); }); }, []);
       const duplicateTask = useCallback((taskId) => {
         setTasks(prev => {
           const getDescendants = (pId, all) => { const ch = all.filter(t => t.parentId === pId); let res = [...ch]; ch.forEach(c => { res = res.concat(getDescendants(c.id, all)); }); return res; };
@@ -479,6 +491,26 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
           }
           return t;
         })); setCellDetailModal(null);
+      };
+
+      // ---- sheet: pilih / tambah / ubah nama / hapus ----
+      const selectSheet = useCallback((id) => {
+        startTransition(() => { setActiveSheetId(id); setSelectedPICs([]); setIsAllPicsSelected(true); setTooltip(null); });
+        try { localStorage.setItem('ipis.mp.sheet', String(id)); } catch {}
+      }, []);
+      const addSheet = (name) => {
+        const id = nextSheetId(sheets);
+        if (!id) { alert(t('err.sheetsInvalid')); return; }
+        setSheets((prev) => [...prev, { id, name }]);
+        selectSheet(id);
+      };
+      const renameSheet = (id, name) => setSheets((prev) => prev.map((x) => (x.id === id ? { ...x, name } : x)));
+      const deleteSheet = (id) => {
+        const rest = sheets.filter((x) => x.id !== id);
+        if (rest.length === 0) return;
+        setTasks((prev) => prev.filter((x) => x.sheetId !== id));
+        setSheets(rest);
+        if (activeSheetId === id) selectSheet(rest[0].id);
       };
 
       const openTaskRemarkModal = useCallback((taskId) => { const task = tasks.find(t => t.id === taskId); if (task) { setTaskRemarkModal({ taskId, remarks: task.remarks || '' }); setTooltip(null); } }, [tasks]);
@@ -611,7 +643,7 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
           
           <div className="relative z-[60] w-full mb-4 bg-white p-4 md:p-6 rounded-xl shadow-sm border border-slate-200 flex-shrink-0">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
-              <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><Layers className="text-blue-600" /> IP Masterplan</h1>
+              <h1 className="text-2xl font-bold text-slate-900 flex items-center gap-2"><Layers className="text-blue-600" /> {t('module.ip-masterplan')}</h1>
               <div className="flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-600 shadow-sm transition-all">
                   {syncStatus === 'Saving...' || syncStatus === 'Loading...' ? <Loader2 size={14} className="animate-spin text-blue-500" /> : syncStatus === 'Error' || syncStatus === 'Not Connected' ? <CloudLightning size={14} className={syncStatus === 'Error' ? "text-red-500" : "text-amber-500"} /> : syncStatus === 'Unsaved Changes' ? <div className="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></div> : <Check size={14} className="text-emerald-500" />}
@@ -710,6 +742,11 @@ const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Se
               </div>
             </div>
           </div>
+
+          {dataLoaded && sheets.length > 0 && (
+            <SheetTabs sheets={sheets} activeId={activeSheetId} counts={sheetCounts}
+              onSelect={selectSheet} onAdd={addSheet} onRename={renameSheet} onDelete={deleteSheet} />
+          )}
 
           {!dataLoaded ? (
             <div className="flex-1 w-full flex flex-col items-center justify-center p-12 bg-white rounded-xl shadow-sm border border-slate-200"><Loader2 size={32} className="animate-spin text-blue-500 mb-4" /><p className="text-slate-600 font-medium">{syncStatus === 'Error' ? t('mp.loadFailed') : t('mp.loading')}</p></div>

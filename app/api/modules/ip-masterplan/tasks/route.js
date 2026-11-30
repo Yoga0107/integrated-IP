@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getT } from '@/lib/i18n/server';
 import { authorize } from '@/lib/dal';
 import { query, withTransaction } from '@/lib/db';
+import { parseSheets } from '@/lib/sheets';
 
 export const dynamic = 'force-dynamic';
 const MODULE = 'ip-masterplan';
@@ -24,8 +25,9 @@ export async function GET() {
   const { error } = await authorize({ module: MODULE });
   if (error) return error;
   try {
-    const [acts, entries] = await Promise.all([
-      query('select id, parent_id, name, remarks, is_expanded from ipm.activities order by sort_order, id'),
+    const [sheetRows, acts, entries] = await Promise.all([
+      query('select id, name from ipm.sheets order by sort_order, id'),
+      query('select id, sheet_id, parent_id, name, remarks, is_expanded from ipm.activities order by sort_order, id'),
       query(
         `select e.activity_id, e.kind, to_char(e.period, 'YYYY-MM') as ym, e.remarks,
                 coalesce(array_agg(u.initials order by u.initials) filter (where u.id is not null), '{}') as pics
@@ -52,11 +54,13 @@ export async function GET() {
       }
       return {
         id: String(a.id),
+        sheetId: a.sheet_id,
         parentId: a.parent_id == null ? null : String(a.parent_id),
         name: a.name, remarks: a.remarks, isExpanded: a.is_expanded, plan, actual, details,
       };
     });
-    return NextResponse.json(tasks, { headers: { 'Cache-Control': 'no-store' } });
+    const sheets = sheetRows.rows.map((r) => ({ id: r.id, name: r.name }));
+    return NextResponse.json({ sheets, tasks }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (e) { console.error(e); return fail(t('err.readFailed')); }
 }
 
@@ -67,12 +71,18 @@ export async function PUT(req) {
   const { error } = await authorize({ module: MODULE });
   if (error) return error;
   try {
-    const { tasks } = await req.json().catch(() => ({}));
+    const { tasks, sheets: rawSheets } = await req.json().catch(() => ({}));
     if (!Array.isArray(tasks)) return fail(t('err.tasksArray'), 400);
+
+    // --- master: sheet ---
+    const parsed = parseSheets(rawSheets, t);
+    if (parsed.error) return fail(parsed.error, 400);
+    const { sheets, ids: sheetIds } = parsed;
 
     // --- master: aktivitas ---
     const activities = tasks.map((t, i) => ({
       id: Number(t.id),
+      sheet_id: Number(t.sheetId),
       parent_id: t.parentId == null || t.parentId === '' ? null : Number(t.parentId),
       name: t.name ?? '',
       remarks: t.remarks ?? '',
@@ -86,7 +96,13 @@ export async function PUT(req) {
       ids.add(a.id);
     }
     for (const a of activities) {
+      if (!sheetIds.has(a.sheet_id)) return fail(t('err.sheetNotFound', { id: a.id }), 400);
+    }
+    const sheetOf = new Map(activities.map((a) => [a.id, a.sheet_id]));
+    for (const a of activities) {
       if (a.parent_id !== null && (!validId(a.parent_id) || !ids.has(a.parent_id))) return fail(t('err.parentNotFound', { id: a.parent_id }), 400);
+      // sub-aktivitas harus berada di sheet yang sama dengan induknya
+      if (a.parent_id !== null && sheetOf.get(a.parent_id) !== a.sheet_id) return fail(t('err.sheetMismatch', { id: a.id }), 400);
     }
 
     // --- transaksi: hanya aktivitas paling bawah (leaf); induk dihitung otomatis oleh UI ---
@@ -118,15 +134,23 @@ export async function PUT(req) {
     const pics = picRefs.map((p) => ({ activity_id: p.activity_id, kind: p.kind, period: p.period, user_id: userId.get(p.initials) }));
 
     const stats = await withTransaction(async (c) => {
+      // sheet dulu (aktivitas merujuk ke sheet); sheet yang dihapus dari UI dibuang setelah aktivitasnya
       await c.query(
-        `insert into ipm.activities (id, parent_id, name, remarks, is_expanded, sort_order)
-         select id, parent_id, name, remarks, is_expanded, sort_order
-           from jsonb_to_recordset($1::jsonb) as x(id int, parent_id int, name text, remarks text, is_expanded boolean, sort_order int)
-         on conflict (id) do update set parent_id = excluded.parent_id, name = excluded.name,
+        `insert into ipm.sheets (id, name, sort_order)
+         select id, name, sort_order from jsonb_to_recordset($1::jsonb) as x(id int, name text, sort_order int)
+         on conflict (id) do update set name = excluded.name, sort_order = excluded.sort_order`,
+        [JSON.stringify(sheets)],
+      );
+      await c.query(
+        `insert into ipm.activities (id, sheet_id, parent_id, name, remarks, is_expanded, sort_order)
+         select id, sheet_id, parent_id, name, remarks, is_expanded, sort_order
+           from jsonb_to_recordset($1::jsonb) as x(id int, sheet_id int, parent_id int, name text, remarks text, is_expanded boolean, sort_order int)
+         on conflict (id) do update set sheet_id = excluded.sheet_id, parent_id = excluded.parent_id, name = excluded.name,
            remarks = excluded.remarks, is_expanded = excluded.is_expanded, sort_order = excluded.sort_order`,
         [JSON.stringify(activities)],
       );
       const delAct = await c.query('delete from ipm.activities where id <> all($1::int[])', [[...ids]]);
+      await c.query('delete from ipm.sheets where id <> all($1::int[])', [[...sheetIds]]);
 
       const E = JSON.stringify(entries);
       await c.query(
@@ -160,7 +184,7 @@ export async function PUT(req) {
          on conflict do nothing`,
         [P],
       );
-      return { activities: activities.length, deletedActivities: delAct.rowCount, entries: entries.length };
+      return { sheets: sheets.length, activities: activities.length, deletedActivities: delAct.rowCount, entries: entries.length };
     });
 
     return NextResponse.json({ ok: true, ...stats });

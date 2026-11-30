@@ -2,6 +2,7 @@
 
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useT } from '@/components/I18nProvider';
+import SheetTabs, { nextSheetId } from '@/components/SheetTabs';
 
     
 
@@ -40,8 +41,8 @@ import { useT } from '@/components/I18nProvider';
       if (!res.ok) throw new Error('load failed');
       return res.json();
     };
-    const apiSave = async (tree) => {
-      const res = await fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ tasks: tree }) });
+    const apiSave = async (tree, sheets) => {
+      const res = await fetch(API, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sheets, tasks: tree }) });
       if (res.status === 401) return toLogin();
       if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || 'save failed'); }
     };
@@ -60,6 +61,8 @@ import { useT } from '@/components/I18nProvider';
       next.remaining = MAX_ID - used.size;
       return next;
     };
+
+    const countNodes = (nodes) => nodes.reduce((sum, n) => sum + 1 + (n.children ? countNodes(n.children) : 0), 0);
 
     const serializeTasks = (nodes) => nodes.map((n) => ({
       ...n,
@@ -154,7 +157,14 @@ import { useT } from '@/components/I18nProvider';
       const t = useT();
       const [picMaster, setPicMaster] = useState([]); // master PIC bersama (core.users)
       const [loadError, setLoadError] = useState(false);
+      // tasks = pohon SELURUH tugas (semua sheet) = yang disimpan ke server; tugas utama (root) membawa sheetId.
+      // sheetTasks = hanya root milik sheet aktif; seluruh tampilan/filter memakai sheetTasks, sedangkan
+      // operasi ubah/pindah/duplikat tetap bekerja pada `tasks` penuh (ID unik lintas sheet).
       const [tasks, setTasks] = useState([]);
+      const [sheets, setSheets] = useState([]);
+      const [activeSheetId, setActiveSheetId] = useState(null);
+      const sheetTasks = useMemo(() => tasks.filter((r) => r.sheetId === activeSheetId), [tasks, activeSheetId]);
+      const sheetCounts = useMemo(() => { const c = {}; tasks.forEach((r) => { c[r.sheetId] = (c[r.sheetId] || 0) + countNodes([r]); }); return c; }, [tasks]);
       
       const [isDataLoaded, setIsDataLoaded] = useState(false);
       const [saveStatus, setSaveStatus] = useState('saved');
@@ -241,7 +251,12 @@ import { useT } from '@/components/I18nProvider';
         fetch('/api/core/pics', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : [])).then((p) => { if (!cancelled) setPicMaster(p); }).catch(() => {});
         apiLoad().then(data => {
           if (cancelled) return;
-          setTasks(restoreDates(Array.isArray(data) ? data : []));
+          const loadedSheets = Array.isArray(data?.sheets) ? data.sheets : [];
+          let remembered = null; try { remembered = Number(localStorage.getItem('ipis.tm.sheet')); } catch {}
+          const initial = loadedSheets.find((x) => x.id === remembered) ?? loadedSheets[0];
+          setTasks(restoreDates(Array.isArray(data?.tasks) ? data.tasks : []));
+          setSheets(loadedSheets);
+          setActiveSheetId(initial ? initial.id : null);
           setIsDataLoaded(true);
         }).catch(err => {
           console.error('Error loading tasks:', err);
@@ -263,7 +278,7 @@ import { useT } from '@/components/I18nProvider';
         setSaveStatus('saving');
         const timer = setTimeout(() => {
           const payloadToSend = serializeTasks(tasks);
-          apiSave(payloadToSend).then(() => {
+          apiSave(payloadToSend, sheets).then(() => {
             setSaveStatus('saved');
             showToast(t('tm.saved'));
           }).catch(err => {
@@ -274,7 +289,7 @@ import { useT } from '@/components/I18nProvider';
         }, 1200);
 
         return () => clearTimeout(timer);
-      }, [tasks, isDataLoaded]);
+      }, [tasks, sheets, isDataLoaded]);
 
       const timelineDays = useMemo(() => {
         return getDaysArray(parseLocal(filterStart), parseLocal(filterEnd));
@@ -324,9 +339,9 @@ import { useT } from '@/components/I18nProvider';
             if (node.children) traverse(node.children);
           });
         };
-        traverse(tasks);
+        traverse(sheetTasks);
         return Array.from(pics).sort((a, b) => a === 'No PIC' ? -1 : (b === 'No PIC' ? 1 : a.localeCompare(b)));
-      }, [tasks]);
+      }, [sheetTasks]);
 
       const getFilteredTree = (nodes) => {
         if (filterPic === null && !filterName.trim() && filterStatus === null && !filterDueDate && !filterActive && !filterChildOnly) return nodes;
@@ -397,7 +412,7 @@ import { useT } from '@/components/I18nProvider';
         }).filter(Boolean);
       };
 
-      const filteredTasksTree = useMemo(() => getFilteredTree(tasks), [tasks, filterPic, filterName, filterStatus, filterDueDate, filterActive, filterChildOnly, filterStart, filterEnd]);
+      const filteredTasksTree = useMemo(() => getFilteredTree(sheetTasks), [sheetTasks, filterPic, filterName, filterStatus, filterDueDate, filterActive, filterChildOnly, filterStart, filterEnd]);
 
       const calculateProgress = (checklists) => {
         if (!checklists || checklists.length === 0) return 0;
@@ -567,7 +582,7 @@ import { useT } from '@/components/I18nProvider';
         let nodeToMove = null;
         const removeNode = (nodes) => {
           return nodes.filter(n => {
-            if (n.id === draggedId) { nodeToMove = { ...n }; return false; }
+            if (n.id === draggedId) { nodeToMove = { ...n, sheetId: activeSheetId }; return false; }
             return true;
           }).map(n => ({ ...n, children: n.children ? removeNode(n.children) : [] }));
         };
@@ -645,6 +660,7 @@ import { useT } from '@/components/I18nProvider';
           if (!newId) { showToast(t('tm.idFull'), 'error'); return; }
           const newTask = {
             id: newId,
+            sheetId: activeSheetId,
             name: taskName,
             pic: cleanPic,
             dueDate: taskDueDate,
@@ -783,6 +799,27 @@ import { useT } from '@/components/I18nProvider';
 
       const closeModal = () => setModalState({ isOpen: false, type: null, parentId: null, taskId: null });
 
+      // ---- sheet: pilih / tambah / ubah nama / hapus ----
+      const selectSheet = (id) => {
+        setActiveSheetId(id);
+        setFilterPic(null);
+        try { localStorage.setItem('ipis.tm.sheet', String(id)); } catch {}
+      };
+      const addSheet = (name) => {
+        const id = nextSheetId(sheets);
+        if (!id) { showToast(t('err.sheetsInvalid'), 'error'); return; }
+        setSheets((prev) => [...prev, { id, name }]);
+        selectSheet(id);
+      };
+      const renameSheet = (id, name) => setSheets((prev) => prev.map((x) => (x.id === id ? { ...x, name } : x)));
+      const deleteSheet = (id) => {
+        const rest = sheets.filter((x) => x.id !== id);
+        if (rest.length === 0) return;
+        setTasks((prev) => prev.filter((r) => r.sheetId !== id));
+        setSheets(rest);
+        if (activeSheetId === id) selectSheet(rest[0].id);
+      };
+
       const editingTaskNode = modalState.taskId ? findNodeById(tasks, modalState.taskId) : null;
       const isLeafInModal = modalState.type === 'ADD_TASK' || (editingTaskNode && (!editingTaskNode.children || editingTaskNode.children.length === 0));
 
@@ -843,6 +880,13 @@ import { useT } from '@/components/I18nProvider';
               </button>
             </div>
           </header>
+
+          {isDataLoaded && sheets.length > 0 && (
+            <div className="bg-slate-50 px-6 pt-3 flex-shrink-0 relative z-40">
+              <SheetTabs sheets={sheets} activeId={activeSheetId} counts={sheetCounts}
+                onSelect={selectSheet} onAdd={addSheet} onRename={renameSheet} onDelete={deleteSheet} />
+            </div>
+          )}
 
           <div className="bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap gap-4 items-center z-40 relative shadow-sm flex-shrink-0">
             <div className="flex items-center gap-2 mr-2">
@@ -993,7 +1037,7 @@ import { useT } from '@/components/I18nProvider';
                     </tr>
                   </thead>
                   <tbody>
-                    {tasks.length === 0 ? (
+                    {sheetTasks.length === 0 ? (
                       <tr>
                         <td colSpan="4" className="p-10 text-center text-slate-500 border-b border-slate-100">
                           <Cloud className="w-10 h-10 text-slate-300 mx-auto mb-3" />
@@ -1143,9 +1187,9 @@ import { useT } from '@/components/I18nProvider';
                   })}
                 </div>
 
-                {tasks.length === 0 && <div style={{ height: '140px' }}></div>}
+                {sheetTasks.length === 0 && <div style={{ height: '140px' }}></div>}
 
-                {tasks.length > 0 && visibleTasks.map((task) => {
+                {sheetTasks.length > 0 && visibleTasks.map((task) => {
                   const statusCfg = getStatusConfig(task.status);
                   const isLeafNode = !task.children || task.children.length === 0;
                   const isDragOver = dragOverId === task.id;

@@ -1,6 +1,6 @@
 # IPIS - Industrial Performance Integrated System
 
-Platform terpadu berisi modul-modul. Modul saat ini: **IP Masterplan**.
+Platform terpadu berisi modul-modul. Modul saat ini: **IP & DP Masterplan** dan **IP & DP Task Management** (dengan tab sheet Industrial Performance / Digital Production).
 Stack: Next.js (App Router) + PostgreSQL (koneksi langsung via `pg`), deploy di Vercel.
 Autentikasi dibuat sendiri di aplikasi (tanpa Supabase Auth / supabase-js).
 
@@ -24,7 +24,7 @@ Autentikasi dibuat sendiri di aplikasi (tanpa Supabase Auth / supabase-js).
 2. Environment Variables: `DATABASE_URL` (Transaction pooler bila Supabase). `DATABASE_SSL` tidak perlu diisi.
 3. Jalankan `npm run db:setup` dan `npm run create-admin` dari komputer Anda (`.env.local` menunjuk ke database produksi).
 
-## Modul IP Task Management
+## Modul IP & DP Task Management
 Hierarki tugas dengan PIC, tenggat, status, checklist, dan jam kerja harian pada timeline. PIC dipilih dari master orang (`core.users`).
 Migrasi dari Google Sheets lama (sheet `Tasks` dan `Segments`): `npm run migrate:tasks -- ./IP_Task_Management.xlsx`
 (menolak berjalan bila `itm.tasks` sudah berisi data, kecuali dengan `--force`; zona waktu tanggal ISO: env `MIGRATE_TZ`, default `Asia/Jakarta`).
