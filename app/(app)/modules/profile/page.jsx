@@ -5,7 +5,7 @@ import { getT } from '@/lib/i18n/server';
 
 export async function generateMetadata() {
   const t = await getT();
-  return { title: `${t('module.profile')} | IPIS` };
+  return { title: `${t('module.profile')} | IIMS` };
 }
 
 export default async function Page() {

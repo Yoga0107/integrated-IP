@@ -23,6 +23,10 @@ import SheetTabs, { nextSheetId } from '@/components/SheetTabs';
     const Pencil = ({ className }) => <svg {...IconProps} className={className}><path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5L17 3z"></path></svg>;
     
     const Copy = ({ className }) => <svg {...IconProps} className={className}><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>;
+    const SearchIcon = ({ className }) => <svg {...IconProps} className={className}><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>;
+    const Maximize2 = ({ className }) => <svg {...IconProps} className={className}><polyline points="15 3 21 3 21 9"></polyline><polyline points="9 21 3 21 3 15"></polyline><line x1="21" y1="3" x2="14" y2="10"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>;
+    const Minimize2 = ({ className }) => <svg {...IconProps} className={className}><polyline points="4 14 10 14 10 20"></polyline><polyline points="20 10 14 10 14 4"></polyline><line x1="14" y1="10" x2="21" y2="3"></line><line x1="3" y1="21" x2="10" y2="14"></line></svg>;
+    const SlidersHorizontal = ({ className }) => <svg {...IconProps} className={className}><line x1="21" y1="4" x2="14" y2="4"></line><line x1="10" y1="4" x2="3" y2="4"></line><line x1="21" y1="12" x2="12" y2="12"></line><line x1="8" y1="12" x2="3" y2="12"></line><line x1="21" y1="20" x2="16" y2="20"></line><line x1="12" y1="20" x2="3" y2="20"></line><line x1="14" y1="2" x2="14" y2="6"></line><line x1="8" y1="10" x2="8" y2="14"></line><line x1="16" y1="18" x2="16" y2="22"></line></svg>;
     const FilterIcon = ({ className }) => <svg {...IconProps} className={className}><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"></polygon></svg>;
     const AlertCircle = ({ className }) => <svg {...IconProps} className={className}><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>;
     const PauseCircle = ({ className }) => <svg {...IconProps} className={className}><circle cx="12" cy="12" r="10"></circle><line x1="10" y1="15" x2="10" y2="9"></line><line x1="14" y1="15" x2="14" y2="9"></line></svg>;
@@ -165,6 +169,27 @@ import SheetTabs, { nextSheetId } from '@/components/SheetTabs';
       const [activeSheetId, setActiveSheetId] = useState(null);
       const sheetTasks = useMemo(() => tasks.filter((r) => r.sheetId === activeSheetId), [tasks, activeSheetId]);
       const sheetCounts = useMemo(() => { const c = {}; tasks.forEach((r) => { c[r.sheetId] = (c[r.sheetId] || 0) + countNodes([r]); }); return c; }, [tasks]);
+
+      // ---- tata letak: filter bisa diciutkan & mode layar penuh agar tabel tugas seluas mungkin ----
+      const rootRef = useRef(null);
+      const [showFilters, setShowFilters] = useState(false);
+      const [isFullscreen, setIsFullscreen] = useState(false); // fullscreen browser asli
+      const [pseudoFocus, setPseudoFocus] = useState(false);  // cadangan bila Fullscreen API tidak tersedia
+      useEffect(() => { try { setShowFilters(localStorage.getItem('ipis.tm.filters') === '1'); } catch {} }, []);
+      const toggleFilters = () => setShowFilters((v) => { const n = !v; try { localStorage.setItem('ipis.tm.filters', n ? '1' : '0'); } catch {} return n; });
+      useEffect(() => {
+        const onFs = () => setIsFullscreen(document.fullscreenElement === rootRef.current);
+        const onKey = (e) => { if (e.key === 'Escape') setPseudoFocus(false); };
+        document.addEventListener('fullscreenchange', onFs); window.addEventListener('keydown', onKey);
+        return () => { document.removeEventListener('fullscreenchange', onFs); window.removeEventListener('keydown', onKey); };
+      }, []);
+      const toggleFullscreen = () => {
+        if (isFullscreen) { document.exitFullscreen?.(); return; }
+        if (pseudoFocus) { setPseudoFocus(false); return; }
+        const el = rootRef.current;
+        if (el?.requestFullscreen) el.requestFullscreen().catch(() => setPseudoFocus(true)); else setPseudoFocus(true);
+      };
+      const inFocus = isFullscreen || pseudoFocus;
       
       const [isDataLoaded, setIsDataLoaded] = useState(false);
       const [saveStatus, setSaveStatus] = useState('saved');
@@ -844,19 +869,29 @@ import SheetTabs, { nextSheetId } from '@/components/SheetTabs';
         );
       }
 
+      const activeFilterCount = (filterDueDate ? 1 : 0) + (filterPic !== null ? 1 : 0) + (filterActive ? 1 : 0) + (filterChildOnly ? 1 : 0)
+        + (filterStatus === null || (filterStatus.length === DEFAULT_STATUS_FILTER.length && DEFAULT_STATUS_FILTER.every((v) => filterStatus.includes(v))) ? 0 : 1);
+
       return (
-        <div className={`flex flex-col h-full bg-slate-50 font-sans text-slate-800 ${resizingCol ? 'cursor-col-resize select-none' : ''}`}>
+        <div ref={rootRef} className={`min-w-[1280px] flex flex-col bg-slate-50 p-2 font-sans text-slate-800 ${inFocus ? 'overflow-x-auto overflow-y-hidden' : ''} ${pseudoFocus ? 'fixed inset-0 z-[90]' : 'h-full'} ${resizingCol ? 'cursor-col-resize select-none' : ''}`}>
           
-          <header className="bg-white border-b border-slate-200 px-6 py-4 flex justify-between items-center shadow-sm z-50 relative flex-shrink-0">
-            <div className="flex items-center gap-3">
-              <div className="bg-blue-600 p-2 rounded-lg">
-                <LayoutTemplate className="w-5 h-5 text-white" />
+          <div className="relative z-[60] w-full mb-2 bg-white px-3 py-2 rounded-xl shadow-sm border border-slate-200 flex-shrink-0">
+            <div className="flex flex-nowrap items-center gap-3">
+              <h1 className="text-lg font-bold text-slate-900 flex items-center gap-2 mr-1 min-w-0 flex-shrink whitespace-nowrap" title={t('module.ip-task-management')}><LayoutTemplate className="w-5 h-5 text-blue-600 flex-shrink-0" /> <span className="truncate">{t('module.ip-task-management')}</span></h1>
+
+              <div className="relative flex-1 min-w-[120px] max-w-xs">
+                <SearchIcon className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                <input type="text" aria-label={t('tm.task')} placeholder={t('tm.searchTask')} value={filterName} onChange={e => setFilterName(e.target.value)} className="w-full h-9 pl-8 pr-3 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white" />
               </div>
-              <h1 className="text-xl font-bold text-slate-800">{t('module.ip-task-management')}</h1>
-            </div>
-            
-            <div className="flex items-center gap-4">
-              <div className="flex items-center gap-1.5 text-xs font-medium bg-slate-50 px-3 py-1.5 rounded-full border border-slate-200 min-w-[120px] justify-center">
+
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <input type="date" aria-label={t('tm.start')} title={t('tm.start')} value={filterStart} onChange={e => setFilterStart(e.target.value)} className="h-9 text-sm px-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white" />
+                <span className="text-slate-400">–</span>
+                <input type="date" aria-label={t('tm.end')} title={t('tm.end')} value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className="h-9 text-sm px-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white" />
+              </div>
+
+              <div className="flex items-center gap-2 ml-auto flex-shrink-0">
+                <div className="flex items-center gap-1.5 text-xs font-medium bg-slate-50 px-2.5 h-9 rounded-lg border border-slate-200">
                 {saveStatus === 'saving' ? (
                   <><Timer className="w-3.5 h-3.5 animate-spin text-amber-500"/> <span className="text-slate-600">{t('tm.saving')}</span></>
                 ) : saveStatus === 'error' ? (
@@ -865,56 +900,37 @@ import SheetTabs, { nextSheetId } from '@/components/SheetTabs';
                   <><CheckCircle2 className="w-3.5 h-3.5 text-emerald-500"/> <span className="text-slate-600">{t('tm.savedCloud')}</span></>
                 )}
               </div>
-              <div className="w-px h-6 bg-slate-200 mx-1"></div>
-              <button 
-                onClick={() => setSummaryModalOpen(true)}
-                className="flex items-center gap-2 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
-              >
-                <Users className="w-4 h-4" /> {t('tm.picSummary')}
-              </button>
-              <button 
-                onClick={() => openAddTaskModal(null)}
-                className="flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-sm"
-              >
-                <Plus className="w-4 h-4" /> {t('tm.addMain')}
-              </button>
+                <div className="flex items-center">
+                  <button onClick={expandAll} className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title={t('tm.expandAll')} aria-label={t('tm.expandAll')}><ChevronsDown className="w-4 h-4" /></button>
+                  <button onClick={collapseAll} className="p-2 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title={t('tm.collapseAll')} aria-label={t('tm.collapseAll')}><ChevronsUp className="w-4 h-4" /></button>
+                </div>
+                <button onClick={toggleFilters} aria-expanded={showFilters} title={t('tm.filter')}
+                  className={`relative flex items-center gap-1.5 h-9 px-3 rounded-lg text-sm font-medium border transition-colors ${showFilters || activeFilterCount > 0 ? 'bg-blue-50 border-blue-200 text-blue-700' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}`}>
+                  <SlidersHorizontal className="w-4 h-4" /> <span>{t('tm.filter')}</span>
+                  {activeFilterCount > 0 && <span className="ml-0.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-blue-600 px-1 text-[11px] font-bold text-white">{activeFilterCount}</span>}
+                </button>
+                <button onClick={() => setSummaryModalOpen(true)} title={t('tm.picSummary')} aria-label={t('tm.picSummary')}
+                  className="flex items-center gap-1.5 h-9 px-3 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-sm font-medium transition-colors">
+                  <Users className="w-4 h-4" />
+                </button>
+                <button onClick={toggleFullscreen} title={inFocus ? t('mp.exitFullscreen') : t('mp.fullscreen')} aria-label={inFocus ? t('mp.exitFullscreen') : t('mp.fullscreen')}
+                  className="flex items-center justify-center h-9 w-9 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-50">
+                  {inFocus ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+                </button>
+                <button onClick={() => openAddTaskModal(null)} className="flex items-center gap-1.5 h-9 px-3 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-semibold transition-colors shadow-sm"><Plus className="w-4 h-4" /> <span>{t('tm.addMain')}</span></button>
+              </div>
             </div>
-          </header>
 
-          {isDataLoaded && sheets.length > 0 && (
-            <div className="bg-slate-50 px-6 pt-3 flex-shrink-0 relative z-40">
-              <SheetTabs sheets={sheets} activeId={activeSheetId} counts={sheetCounts}
-                onSelect={selectSheet} onAdd={addSheet} onRename={renameSheet} onDelete={deleteSheet} />
-            </div>
-          )}
-
-          <div className="bg-white border-b border-slate-200 px-6 py-3 flex flex-wrap gap-4 items-center z-40 relative shadow-sm flex-shrink-0">
-            <div className="flex items-center gap-2 mr-2">
-              <FilterIcon className="w-4 h-4 text-blue-600" />
-              <span className="text-sm font-bold text-slate-700">{t('tm.filter')}</span>
-              <button onClick={resetFilters} className="text-xs text-blue-500 hover:text-blue-600 underline font-medium ml-1" title={t('tm.resetTitle')}>{t('tm.reset')}</button>
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-slate-500">{t('tm.start')}</label>
-              <input type="date" value={filterStart} onChange={e => setFilterStart(e.target.value)} className="text-sm px-2 py-1 border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 outline-none" />
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-slate-500">{t('tm.end')}</label>
-              <input type="date" value={filterEnd} onChange={e => setFilterEnd(e.target.value)} className="text-sm px-2 py-1 border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 outline-none" />
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-slate-500">{t('tm.due')}</label>
-              <input type="date" value={filterDueDate} onChange={e => setFilterDueDate(e.target.value)} className="text-sm px-2 py-1 border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 outline-none" />
-            </div>
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-slate-500">{t('tm.task')}</label>
-              <input type="text" placeholder={t('tm.searchTask')} value={filterName} onChange={e => setFilterName(e.target.value)} className="text-sm px-2 py-1 border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 outline-none w-32" />
-            </div>
-            
-            <div className="flex items-center gap-2" ref={picFilterRef}>
-              <label className="text-xs font-medium text-slate-500">{t('tm.picLabel')}</label>
+            {showFilters && (
+              <div className="mt-2 pt-2 border-t border-slate-100 flex flex-wrap gap-x-4 gap-y-2 items-end">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-500 mb-1">{t('tm.due')}</label>
+                  <input type="date" value={filterDueDate} onChange={e => setFilterDueDate(e.target.value)} className="h-9 text-sm px-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white" />
+                </div>
+                <div ref={picFilterRef}>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">{t('tm.picLabel')}</label>
               <div className="relative">
-                <button onClick={() => setIsPicFilterOpen(!isPicFilterOpen)} className="text-sm px-2 py-1 border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 outline-none w-32 bg-white flex justify-between items-center text-left">
+                <button onClick={() => setIsPicFilterOpen(!isPicFilterOpen)} className="h-9 text-sm px-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white w-32 bg-white flex justify-between items-center text-left">
                   <span className="truncate">{filterPic === null ? t('tm.allPics') : t('tm.nSelected', { n: filterPic.length })}</span>
                   <ChevronDown className="w-4 h-4 ml-1 flex-shrink-0 text-slate-400" />
                 </button>
@@ -940,11 +956,10 @@ import SheetTabs, { nextSheetId } from '@/components/SheetTabs';
                 )}
               </div>
             </div>
-            
-            <div className="flex items-center gap-2" ref={statusFilterRef}>
-              <label className="text-xs font-medium text-slate-500">{t('tm.statusLabel')}</label>
+                <div ref={statusFilterRef}>
+              <label className="block text-xs font-semibold text-slate-500 mb-1">{t('tm.statusLabel')}</label>
               <div className="relative">
-                <button onClick={() => setIsStatusFilterOpen(!isStatusFilterOpen)} className="text-sm px-2 py-1 border border-slate-300 rounded focus:ring-1 focus:ring-blue-500 outline-none w-36 bg-white flex justify-between items-center text-left">
+                <button onClick={() => setIsStatusFilterOpen(!isStatusFilterOpen)} className="h-9 text-sm px-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none bg-white w-36 bg-white flex justify-between items-center text-left">
                   <span className="truncate">{filterStatus === null ? t('tm.allStatuses') : t('tm.nSelected', { n: filterStatus.length })}</span>
                   <ChevronDown className="w-4 h-4 ml-1 flex-shrink-0 text-slate-400" />
                 </button>
@@ -976,25 +991,29 @@ import SheetTabs, { nextSheetId } from '@/components/SheetTabs';
                 )}
               </div>
             </div>
-
-            <div className="flex items-center gap-3 ml-2">
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={filterActive} onChange={(e) => setFilterActive(e.target.checked)} className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer" />
-                <span className="text-sm font-medium text-slate-600">{t('tm.active')}</span>
-              </label>
-              <label className="flex items-center gap-1.5 cursor-pointer">
-                <input type="checkbox" checked={filterChildOnly} onChange={(e) => setFilterChildOnly(e.target.checked)} className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer" />
-                <span className="text-sm font-medium text-slate-600">{t('tm.child')}</span>
-              </label>
-            </div>
-            
-            <div className="flex items-center gap-1 ml-auto">
-              <button onClick={expandAll} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors" title={t('tm.expandAll')}><ChevronsDown className="w-4 h-4" /></button>
-              <button onClick={collapseAll} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors" title={t('tm.collapseAll')}><ChevronsUp className="w-4 h-4" /></button>
-            </div>
+                <div className="flex items-center gap-4 h-9">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={filterActive} onChange={e => setFilterActive(e.target.checked)} className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer" />
+                    <span className="text-sm font-medium text-slate-600">{t('tm.active')}</span>
+                  </label>
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input type="checkbox" checked={filterChildOnly} onChange={e => setFilterChildOnly(e.target.checked)} className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer" />
+                    <span className="text-sm font-medium text-slate-600">{t('tm.child')}</span>
+                  </label>
+                </div>
+                <button onClick={resetFilters} title={t('tm.resetTitle')} className="h-9 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-sm font-medium border border-slate-200">{t('tm.reset')}</button>
+              </div>
+            )}
           </div>
 
-          <div className="flex-1 overflow-auto bg-white relative">
+          {isDataLoaded && sheets.length > 0 && (
+            <div className="flex-shrink-0 relative z-40">
+              <SheetTabs sheets={sheets} activeId={activeSheetId} counts={sheetCounts}
+                onSelect={selectSheet} onAdd={addSheet} onRename={renameSheet} onDelete={deleteSheet} />
+            </div>
+          )}
+
+          <div className="flex-1 min-h-0 overflow-auto bg-white relative rounded-xl border border-slate-200 shadow-sm">
             <div className="inline-flex min-w-full align-top">
               
               <div className="sticky left-0 z-30 flex-shrink-0 bg-white shadow-[2px_0_5px_-2px_rgba(0,0,0,0.1)] border-r border-slate-200">

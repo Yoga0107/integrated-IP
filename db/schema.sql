@@ -17,6 +17,9 @@
 --           task_checklist_items -> detail tugas (checklist)
 --           task_pics            -> relasi tugas <-> master user (PIC)
 --           task_segments        -> TRANSAKSI (jam kerja harian per tugas)
+--   inb.*   KHUSUS modul Integrated Notebook (catatan + tombol link Meet/Drive/dst.).
+--           notes                -> catatan bersama
+--           note_links           -> link (tombol) per catatan
 -- Aturan: modul baru membuat schema sendiri; data orang/PIC SELALU merujuk core.users.
 -- ============================================================================
 
@@ -54,8 +57,9 @@ create table if not exists core.modules (
 alter table core.modules add column if not exists admin_only boolean not null default false;
 alter table core.modules add column if not exists everyone   boolean not null default false;
 insert into core.modules (id, name, admin_only, everyone) values
-  ('ip-masterplan',      'IP & DP Masterplan',      false, false),
-  ('ip-task-management', 'IP & DP Task Management', false, false),
+  ('ip-masterplan',      'Masterplan',      false, false),
+  ('ip-task-management', 'Task Management', false, false),
+  ('integrated-notebook', 'Integrated Notebook', false, false),
   ('profile',            'Profile',            false, true),
   ('user-management',    'User Management',    true,  false)
 on conflict (id) do update set name = excluded.name, admin_only = excluded.admin_only, everyone = excluded.everyone;
@@ -305,6 +309,36 @@ drop trigger if exists task_segments_updated_at on itm.task_segments;
 create trigger task_segments_updated_at before update on itm.task_segments
 for each row execute function core.set_updated_at();
 
+-- ===================== INB: MODUL INTEGRATED NOTEBOOK =======================
+create schema if not exists inb;
+comment on schema inb is 'Modul Integrated Notebook: catatan + link berbagi (Meet, Drive, dst.)';
+
+-- Catatan bersama (terlihat oleh semua user yang punya akses modul)
+create table if not exists inb.notes (
+  id         bigint      generated always as identity primary key,
+  title      text        not null default '' check (length(title) <= 200),
+  content    text        not null default '' check (length(content) <= 100000),
+  created_by uuid        references core.users (id) on delete set null,
+  updated_by uuid        references core.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists notes_updated_idx on inb.notes (updated_at desc);
+
+-- Link per catatan, tampil sebagai tombol di notebook (http/https saja; divalidasi di API)
+create table if not exists inb.note_links (
+  id         bigint  generated always as identity primary key,
+  note_id    bigint  not null references inb.notes (id) on delete cascade,
+  label      text    not null check (length(label) between 1 and 60),
+  url        text    not null check (length(url) <= 2000 and url ~* '^https?://'),
+  sort_order integer not null default 0
+);
+create index if not exists note_links_note_idx on inb.note_links (note_id, sort_order);
+
+drop trigger if exists notes_updated_at on inb.notes;
+create trigger notes_updated_at before update on inb.notes
+for each row execute function core.set_updated_at();
+
 -- ======================== KEAMANAN (hosting Supabase) =======================
 -- RLS aktif tanpa policy: REST API publik tidak bisa mengakses tabel ini.
 -- Aplikasi memakai koneksi langsung (role pemilik tabel) yang melewati RLS.
@@ -322,6 +356,8 @@ alter table itm.tasks                enable row level security;
 alter table itm.task_checklist_items enable row level security;
 alter table itm.task_pics            enable row level security;
 alter table itm.task_segments        enable row level security;
+alter table inb.notes                enable row level security;
+alter table inb.note_links           enable row level security;
 
 -- Tabel lama v3 (public.ipm_tasks) sengaja TIDAK dihapus. Pindahkan datanya dengan:
 --   npm run migrate -- --from-db      lalu:   drop table public.ipm_tasks;

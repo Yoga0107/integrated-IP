@@ -146,6 +146,7 @@ Registry: `lib/modules.js`
 |---|---|---:|---|
 | `ip-masterplan` | IP & DP Masterplan | No | `/modules/ip-masterplan` |
 | `ip-task-management` | IP & DP Task Management | No | `/modules/ip-task-management` |
+| `integrated-notebook` | Integrated Notebook | No | `/modules/integrated-notebook` |
 | `user-management` | User Management | Yes | `/modules/user-management` |
 
 Aturan akses:
@@ -230,3 +231,14 @@ Kedua modul (IP & DP Masterplan, IP & DP Task Management) memiliki tab **sheet**
 - ID aktivitas/tugas tetap **unik lintas sheet** (1..9999); UI memuat semua sheet sekaligus dan hanya menampilkan sheet aktif.
 - Komponen UI bersama: `components/SheetTabs.jsx`; validasi server bersama: `lib/sheets.js`.
 - Upgrade: jalankan ulang `npm run db:setup`. Data lama otomatis masuk sheet `Industrial Performance` (id 1). Skrip migrasi Excel juga mengisi sheet id 1.
+
+## Integrated Notebook (`inb`)
+
+Modul catatan bersama + tombol link (Google Meet, Google Drive, Zoom, Teams, SharePoint, dll.). Aksesnya diberikan per user lewat User Management (admin otomatis punya akses).
+
+- Tabel: `inb.notes` (judul, isi, pembuat/pengubah terakhir) dan `inb.note_links` (label + URL per catatan).
+- API: `GET/POST /api/modules/integrated-notebook/notes`, `PUT/DELETE /api/modules/integrated-notebook/notes/[id]`. Berbeda dengan modul lain, simpan bersifat per catatan (bukan seluruh state), dengan auto-save 1 detik.
+- Link hanya `http/https` (divalidasi di server dan klien; `javascript:` dll. ditolak). Tanpa skema otomatis menjadi `https://`. Maks 30 link/catatan, isi catatan maks 100.000 karakter.
+- Jenis link dikenali dari host (ikon/warna tombol); link lain tampil sebagai tombol generik. Tombol dibuka di tab baru (`noopener noreferrer`).
+- File: `components/Notebook.jsx`, `lib/notebook.js`, `app/api/modules/integrated-notebook/`.
+- Upgrade: jalankan ulang `npm run db:setup`.

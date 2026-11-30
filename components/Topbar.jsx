@@ -25,7 +25,7 @@ export default function Topbar({ name, email, initials, admin }) {
         )}
         <Link href="/" className="flex items-center gap-2 font-bold text-slate-900 min-w-0">
           <Factory size={20} className="text-blue-600 flex-shrink-0" />
-          <span className="truncate hidden lg:inline">Internal Integrated ManagementSystem</span>
+          <span className="truncate hidden lg:inline">Internal Integrated Management System</span>
           <span className="lg:hidden">IIMS</span>
         </Link>
         {/* {admin && <Link href="/modules/user-management" className={`${link} hidden sm:flex`}><Users size={14} /> {t('module.user-management')}</Link>} */}
