@@ -111,6 +111,20 @@ alter table core.users add  constraint users_login_chk check (password_hash is n
 create unique index if not exists users_initials_key on core.users (initials);
 create unique index if not exists users_email_key    on core.users (lower(email));
 
+-- (upgrade v3.1) Informasi tambahan profil. Semua kolom NULLABLE: admin tidak wajib mengisi saat membuat user.
+-- User diingatkan (tanpa diblokir) untuk melengkapinya lewat modul Profile. Daftar field: lib/profile-fields.js
+alter table core.users add column if not exists employee_id text;
+alter table core.users add column if not exists job_title   text;
+alter table core.users add column if not exists department  text;
+alter table core.users add column if not exists phone       text;
+alter table core.users add column if not exists birth_date  date;
+alter table core.users drop constraint if exists users_profile_chk;
+alter table core.users add  constraint users_profile_chk check (
+  char_length(employee_id) <= 30 and char_length(job_title) <= 100 and
+  char_length(department) <= 100 and char_length(phone) <= 20 and
+  (birth_date is null or birth_date >= date '1900-01-01')
+);
+
 drop trigger if exists users_updated_at on core.users;
 create trigger users_updated_at before update on core.users
 for each row execute function core.set_updated_at();

@@ -138,6 +138,13 @@ Skema didefinisikan di `db/schema.sql`, idempotent.
 - `itm.task_pics`: relasi task ke `core.users`.
 - `itm.task_segments`: transaksi jam kerja harian per task (`unique(task_id, work_date)`).
 
+### Informasi Tambahan Profil (`core.users`)
+Kolom nullable `employee_id`, `job_title`, `department`, `phone`, `birth_date` (skema upgrade v3.1, idempotent via `npm run db:setup`).
+- **Sumber tunggal**: `lib/profile-fields.js` (kolom, tipe, batas panjang, `required`, validasi `parseProfileExtra`, hitung kelengkapan `missingProfileFields`).
+- **Sifat "wajib tapi tidak memblokir"**: admin boleh membuat user tanpa field ini. `getSessionUser()` (lib/session.js) menghitung `profileMissing` pada setiap request; pengingat berlapis dan tidak menghalangi layar: `components/ProfileStatus.jsx` (chip + popover di Topbar, tersembunyi di halaman Profile), `components/ProfileNudge.jsx` (kartu ringkas di beranda), dan `components/ProfileReminder.jsx` (toast sekali per login; penanda sessionStorage `PROFILE_NOTICE_KEY` dihapus saat logout). Cincin progres: `components/ProgressRing.jsx`. Akses modul tidak pernah diblokir.
+- Hanya user yang bisa login yang dihitung (PIC-only tidak punya sesi).
+- API: `PATCH /api/modules/profile` (user mengisi miliknya sendiri), `POST /api/modules/user-management/users` dan `PATCH .../users/[id]` (admin, opsional; hanya field yang dikirim yang diubah, string kosong = dikosongkan).
+
 ## Modul & Hak Akses
 
 Registry: `lib/modules.js`

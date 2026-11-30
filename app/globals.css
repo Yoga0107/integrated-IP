@@ -48,3 +48,8 @@ input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin
 ::-webkit-scrollbar-track { background: rgb(var(--slate-50)); border-radius: 8px; }
 ::-webkit-scrollbar-thumb { background: rgb(var(--slate-300)); border-radius: 8px; border: 2px solid rgb(var(--slate-50)); }
 ::-webkit-scrollbar-thumb:hover { background: rgb(var(--slate-400)); }
+
+/* Munculnya popover/toast pengingat profil: halus, dan dimatikan bila user memilih reduced motion */
+@keyframes pf-pop { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.pf-pop { animation: pf-pop 0.2s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .pf-pop { animation: none; } }

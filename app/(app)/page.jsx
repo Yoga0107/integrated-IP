@@ -4,6 +4,7 @@ import { requirePage } from '@/lib/dal';
 import { canAccessModule } from '@/lib/auth';
 import { MODULES } from '@/lib/modules';
 import { getT } from '@/lib/i18n/server';
+import ProfileNudge from '@/components/ProfileNudge';
 
 const ICONS = { Layers, ListTodo, NotebookPen, UserCircle, Users };
 
@@ -14,7 +15,8 @@ export default async function Portal() {
 
   return (
     <div className="max-w-4xl mx-auto px-4 py-8 md:py-12">
-      <h1 className="text-2xl font-bold text-slate-900 mb-10 text-center">{t('home.hello', { name: user.fullName || user.email })}</h1>
+      <h1 className={`text-2xl font-bold text-slate-900 text-center ${user.profileMissing.length ? 'mb-6' : 'mb-10'}`}>{t('home.hello', { name: user.fullName || user.email })}</h1>
+      <ProfileNudge missing={user.profileMissing} />
       {available.length === 0 ? (
         <div className="bg-white border border-slate-200 rounded-xl p-6 text-slate-600 text-center">{t('home.noModules')}</div>
       ) : (

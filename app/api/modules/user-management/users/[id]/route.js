@@ -5,6 +5,7 @@ import { withTransaction } from '@/lib/db';
 import { hashPassword } from '@/lib/hash.mjs';
 import { generatePassword } from '@/lib/password';
 import { ASSIGNABLE_IDS } from '@/lib/modules';
+import { parseProfileExtra } from '@/lib/profile-fields';
 import { INITIALS_HELP, USER_SELECT, normEmail, normInitials, toUser, uniqueError } from '@/lib/users';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -23,6 +24,12 @@ export async function PATCH(req, { params }) {
     // Cegah admin mengunci dirinya sendiri
     if (id === me.id && (body.disabled === true || (body.role && body.role !== 'admin'))) {
       return fail(t('err.selfProtect'), 400);
+    }
+
+    const extra = parseProfileExtra(body);
+    if (extra.error) {
+      const { key, field, max } = extra.error;
+      return fail(t(key, { field: t(`pf.f.${field}`), max }), 400);
     }
 
     // Hash dihitung di luar transaksi (mahal) agar kunci baris tidak ditahan lama
@@ -50,6 +57,7 @@ export async function PATCH(req, { params }) {
         if (body.role === 'admin' && !hasLogin && !body.enableLogin) return { status: 400, error: t('err.adminNeedsLogin') };
         add('role', body.role === 'admin' ? 'admin' : 'user');
       }
+      for (const [col, v] of Object.entries(extra.values)) add(col, v); // informasi tambahan (opsional)
       if (typeof body.disabled === 'boolean') {
         add('disabled', body.disabled);
         if (!body.disabled) { sets.add('failed_attempts = 0'); sets.add('locked_until = null'); }

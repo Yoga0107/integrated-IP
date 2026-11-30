@@ -6,6 +6,7 @@ import { hashPassword } from '@/lib/hash.mjs';
 import { generatePassword } from '@/lib/password';
 import { validatePassword } from '@/lib/auth';
 import { ASSIGNABLE_IDS } from '@/lib/modules';
+import { parseProfileExtra } from '@/lib/profile-fields';
 import { INITIALS_HELP, USER_SELECT, normEmail, normInitials, toUser, uniqueError } from '@/lib/users';
 
 export const dynamic = 'force-dynamic';
@@ -34,6 +35,14 @@ export async function POST(req) {
     const fullName = String(body.fullName || '').trim();
     const canLogin = body.canLogin !== false;
 
+    // Informasi tambahan profil: sepenuhnya opsional saat dibuat admin (user diingatkan melengkapinya saat login)
+    const extra = parseProfileExtra(canLogin ? body : {});
+    if (extra.error) {
+      const { key, field, max } = extra.error;
+      return fail(t(key, { field: t(`pf.f.${field}`), max }), 400);
+    }
+    const extraCols = Object.keys(extra.values);
+
     let email = null, role = 'user', modules = [], password = null, hash = null;
     if (canLogin) {
       email = normEmail(body.email);
@@ -52,9 +61,9 @@ export async function POST(req) {
 
     const row = await withTransaction(async (c) => {
       const ins = await c.query(
-        `insert into core.users (initials, full_name, email, password_hash, role, must_change_password)
-         values ($1, $2, $3, $4, $5, $6) returning id`,
-        [initials, fullName, email, hash, role, canLogin],
+        `insert into core.users (initials, full_name, email, password_hash, role, must_change_password${extraCols.map((c) => `, ${c}`).join('')})
+         values ($1, $2, $3, $4, $5, $6${extraCols.map((_, i) => `, $${7 + i}`).join('')}) returning id`,
+        [initials, fullName, email, hash, role, canLogin, ...extraCols.map((c) => extra.values[c])],
       );
       const id = ins.rows[0].id;
       if (modules.length) await c.query('insert into core.user_module_access (user_id, module_id) select $1, unnest($2::text[])', [id, modules]);

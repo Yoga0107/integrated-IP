@@ -4,12 +4,15 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ArrowLeft, Factory, LogOut, Users } from 'lucide-react';
 import Preferences from '@/components/Preferences';
+import ProfileStatus from '@/components/ProfileStatus';
+import { PROFILE_NOTICE_KEY } from '@/lib/profile-fields';
 import { useT } from '@/components/I18nProvider';
 
-export default function Topbar({ name, email, initials, admin }) {
+export default function Topbar({ name, email, initials, admin, profileMissing }) {
   const t = useT();
   const pathname = usePathname();
   const logout = async () => {
+    try { sessionStorage.removeItem(PROFILE_NOTICE_KEY); } catch {} // login berikutnya boleh mengingatkan lagi
     await fetch('/api/auth/logout', { method: 'POST' });
     window.location.href = '/login';
   };
@@ -32,6 +35,7 @@ export default function Topbar({ name, email, initials, admin }) {
       </div>
       <div className="flex items-center gap-1 flex-shrink-0">
         <Preferences className="mr-1" />
+        <ProfileStatus missing={profileMissing} />
         <Link href="/modules/profile" title={email} className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 hover:bg-slate-100">
           <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">{(initials || '?').slice(0, 2)}</span>
           <span className="hidden md:inline max-w-[160px] truncate text-xs text-slate-600">{name || email}</span>

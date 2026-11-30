@@ -1,11 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, Loader2 } from 'lucide-react';
 import { useT } from '@/components/I18nProvider';
+import { PROFILE_FIELDS } from '@/lib/profile-fields';
 
 const field = 'w-full px-3 py-2 border border-slate-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-blue-500 bg-white disabled:bg-slate-100 disabled:text-slate-500';
+const fieldMissing = field.replace('border-slate-200', 'border-amber-600'); // field wajib yang masih kosong
 const label = 'block text-xs font-semibold text-slate-500 mb-1.5';
 const card = 'bg-white border border-slate-200 rounded-xl shadow-sm p-5 md:p-6';
 
@@ -16,6 +18,8 @@ async function send(url, method, body) {
   if (!res.ok) throw new Error(data.error || '');
   return data;
 }
+
+const pickExtra = (src) => Object.fromEntries(PROFILE_FIELDS.map((f) => [f.key, src[f.key] ?? '']));
 
 function Status({ state }) {
   if (state.error) return <p role="alert" className="text-red-500 text-xs font-medium">{state.error}</p>;
@@ -35,9 +39,38 @@ export default function Profile({ profile }) {
   const [cur, setCur] = useState(''); const [next, setNext] = useState(''); const [again, setAgain] = useState('');
   const [pw, setPw] = useState({});
   const [savingPw, setSavingPw] = useState(false);
+  const [extra, setExtra] = useState(() => pickExtra(profile));
+  const [extraInfo, setExtraInfo] = useState({});
+  const [savingExtra, setSavingExtra] = useState(false);
+
+  // Datang dari popover pengingat (/modules/profile#pf-jobTitle): gulir & fokus ke field tersebut
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id.startsWith('pf-')) return;
+    const el = document.getElementById(id);
+    if (el) { el.scrollIntoView({ block: 'center' }); el.focus({ preventScroll: true }); }
+  }, []);
 
   const emailChanged = email.trim().toLowerCase() !== p.email;
   const dirty = name.trim() !== p.fullName || emailChanged;
+
+  const today = new Date().toISOString().slice(0, 10);
+  const extraDirty = PROFILE_FIELDS.some((f) => extra[f.key].trim() !== (p[f.key] ?? ''));
+  const requiredTotal = PROFILE_FIELDS.filter((f) => f.required).length;
+  const requiredDone = requiredTotal - p.profileMissing.length;
+
+  // Boleh disimpan sebagian: tidak ada field yang diblokir saat kosong (pengingat tetap tampil sampai lengkap)
+  const saveExtra = async (e) => {
+    e.preventDefault();
+    setSavingExtra(true); setExtraInfo({});
+    try {
+      const data = await send('/api/modules/profile', 'PATCH', extra);
+      setP(data); setExtra(pickExtra(data));
+      setExtraInfo({ ok: t('pf.saved') });
+      router.refresh(); // perbarui banner pengingat & lencana
+    } catch (err) { setExtraInfo({ error: err.message || t('pf.failed') }); }
+    setSavingExtra(false);
+  };
 
   const saveInfo = async (e) => {
     e.preventDefault();
@@ -112,6 +145,44 @@ export default function Profile({ profile }) {
         <div className="flex items-center gap-4">
           <button type="submit" disabled={savingInfo || !dirty} className={submit}>{savingInfo && <Loader2 size={14} className="animate-spin" />} {t('pf.save')}</button>
           <Status state={info} />
+        </div>
+      </form>
+
+      <form onSubmit={saveExtra} className={`${card} space-y-4`}>
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-sm font-bold text-slate-800">{t('pf.additional')}</h2>
+          <span className={`text-xs font-semibold ${p.profileMissing.length ? 'text-amber-600' : 'text-emerald-600'}`}>
+            {t('pf.completeness', { done: requiredDone, total: requiredTotal })}
+          </span>
+        </div>
+        <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100" role="progressbar" aria-valuemin={0} aria-valuemax={requiredTotal} aria-valuenow={requiredDone}>
+          <div className={`h-full rounded-full transition-all ${p.profileMissing.length ? 'bg-amber-500' : 'bg-emerald-600'}`} style={{ width: `${requiredTotal ? (requiredDone / requiredTotal) * 100 : 100}%` }} />
+        </div>
+        {p.profileMissing.length > 0
+          ? <p className="text-xs text-slate-500">{t('pf.additionalHint')}</p>
+          : <p className="flex items-center gap-1 text-xs font-medium text-emerald-600"><Check size={14} /> {t('pf.allDone')}</p>}
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          {PROFILE_FIELDS.map((f) => {
+            const missing = p.profileMissing.includes(f.key);
+            return (
+              <div key={f.key}>
+                <label htmlFor={`pf-${f.key}`} className={`${label} flex items-center justify-between gap-2`}>
+                  <span>{t(`pf.f.${f.key}`)}{f.required && <span className="text-red-500"> *</span>}</span>
+                  {missing && <span className="font-medium text-amber-600">{t('pf.notFilled')}</span>}
+                </label>
+                <input id={`pf-${f.key}`} type={f.type} maxLength={f.max} value={extra[f.key]}
+                  {...(f.type === 'date' ? { min: '1900-01-01', max: today } : {})}
+                  {...(f.type === 'tel' ? { inputMode: 'tel', autoComplete: 'tel' } : { autoComplete: 'off' })}
+                  onChange={(e) => setExtra((x) => ({ ...x, [f.key]: e.target.value }))}
+                  className={missing ? fieldMissing : field} />
+              </div>
+            );
+          })}
+        </div>
+        <div className="flex items-center gap-4">
+          <button type="submit" disabled={savingExtra || !extraDirty} className={submit}>{savingExtra && <Loader2 size={14} className="animate-spin" />} {t('pf.save')}</button>
+          <Status state={extraInfo} />
         </div>
       </form>
 
