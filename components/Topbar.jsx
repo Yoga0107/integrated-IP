@@ -28,7 +28,7 @@ export default function Topbar({ name, email, admin }) {
           <span className="truncate hidden lg:inline">Industrial Performance Integrated System</span>
           <span className="lg:hidden">IPIS</span>
         </Link>
-        {admin && <Link href="/modules/user-management" className={`${link} hidden sm:flex`}><Users size={14} /> {t('module.user-management')}</Link>}
+        {/* {admin && <Link href="/modules/user-management" className={`${link} hidden sm:flex`}><Users size={14} /> {t('module.user-management')}</Link>} */}
       </div>
       <div className="flex items-center gap-1 flex-shrink-0">
         <span className="text-xs text-slate-500 hidden md:inline mr-2 truncate max-w-[200px]" title={email}>{name || email}</span>
