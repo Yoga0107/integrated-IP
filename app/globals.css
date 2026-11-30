@@ -7,8 +7,9 @@
   --slate-50: 248 250 252;  --slate-100: 241 245 249; --slate-200: 226 232 240; --slate-300: 203 213 225;
   --slate-400: 148 163 184; --slate-500: 100 116 139; --slate-600: 71 85 105;   --slate-700: 51 65 85;
   --slate-800: 30 41 59;    --slate-900: 15 23 42;    --slate-950: 2 6 23;
-  --blue-50: 239 246 255;   --indigo-50: 238 242 255; --amber-50: 255 251 235;  --orange-50: 255 247 237;
-  --green-50: 240 253 244;  --red-50: 254 242 242;
+  --blue-50: 239 246 255;   --blue-100: 219 234 254;  --blue-200: 191 219 254;  --indigo-50: 238 242 255; --amber-50: 255 251 235;  --orange-50: 255 247 237;
+  --green-50: 240 253 244;  --red-50: 254 242 242;    --red-100: 254 226 226;
+  --emerald-50: 236 253 245; --purple-50: 250 245 255; --purple-600: 147 51 234;
   --amber-200: 253 230 138;
   --indigo-600: 79 70 229;  --amber-600: 217 119 6;   --orange-600: 234 88 12;  --green-600: 22 163 74;
   --red-500: 239 68 68;     --red-600: 220 38 38;     --emerald-600: 5 150 105;
@@ -21,15 +22,17 @@
   --slate-50: 2 6 23;       --slate-100: 30 41 59;    --slate-200: 51 65 85;    --slate-300: 71 85 105;
   --slate-400: 100 116 139; --slate-500: 148 163 184; --slate-600: 203 213 225; --slate-700: 226 232 240;
   --slate-800: 241 245 249; --slate-900: 248 250 252; --slate-950: 255 255 255;
-  --blue-50: 23 37 84;      --indigo-50: 30 27 75;    --amber-50: 66 32 6;      --orange-50: 67 20 7;
-  --green-50: 5 46 22;      --red-50: 69 10 10;
+  --blue-50: 23 37 84;      --blue-100: 30 58 138;    --blue-200: 30 64 175;    --indigo-50: 30 27 75;    --amber-50: 66 32 6;      --orange-50: 67 20 7;
+  --green-50: 5 46 22;      --red-50: 69 10 10;       --red-100: 127 29 29;
+  --emerald-50: 6 56 44;    --purple-50: 59 7 100;    --purple-600: 192 132 252;
   --amber-200: 146 64 14;
   --indigo-600: 129 140 248; --amber-600: 251 191 36; --orange-600: 251 146 60; --green-600: 74 222 128;
   --red-500: 248 113 113;   --red-600: 248 113 113;   --emerald-600: 52 211 153;
 }
 
 /* text-blue-600 dipakai juga sebagai warna latar tombol, jadi hanya teksnya yang dicerahkan di mode gelap */
-.dark .text-blue-600 { color: rgb(96 165 250); }
+.dark .text-blue-600, .dark .hover\:text-blue-600:hover { color: rgb(96 165 250); }
+.dark .text-blue-700 { color: rgb(147 197 253); }
 
 body {
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;

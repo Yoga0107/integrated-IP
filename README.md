@@ -24,6 +24,11 @@ Autentikasi dibuat sendiri di aplikasi (tanpa Supabase Auth / supabase-js).
 2. Environment Variables: `DATABASE_URL` (Transaction pooler bila Supabase). `DATABASE_SSL` tidak perlu diisi.
 3. Jalankan `npm run db:setup` dan `npm run create-admin` dari komputer Anda (`.env.local` menunjuk ke database produksi).
 
+## Modul IP Task Management
+Hierarki tugas dengan PIC, tenggat, status, checklist, dan jam kerja harian pada timeline. PIC dipilih dari master orang (`core.users`).
+Migrasi dari Google Sheets lama (sheet `Tasks` dan `Segments`): `npm run migrate:tasks -- ./IP_Task_Management.xlsx`
+(menolak berjalan bila `itm.tasks` sudah berisi data, kecuali dengan `--force`; zona waktu tanggal ISO: env `MIGRATE_TZ`, default `Asia/Jakarta`).
+
 ## Struktur database (master vs transaksi, inti vs modul)
 | Schema | Tabel | Jenis | Keterangan |
 |---|---|---|---|
@@ -34,6 +39,12 @@ Autentikasi dibuat sendiri di aplikasi (tanpa Supabase Auth / supabase-js).
 | `ipm` | `activities` | master modul | hierarki aktivitas IP Masterplan |
 | `ipm` | `schedule_entries` | **transaksi** | Plan/Actual per aktivitas per bulan |
 | `ipm` | `schedule_entry_pics` | relasi transaksi | entri jadwal <-> `core.users` (PIC) |
+
+| `itm` | `statuses` | master/lookup | status tugas |
+| `itm` | `tasks` | master modul | hierarki tugas |
+| `itm` | `task_checklist_items` | detail master | checklist per tugas |
+| `itm` | `task_pics` | relasi | tugas <-> `core.users` (PIC) |
+| `itm` | `task_segments` | **transaksi** | jam kerja harian per tugas |
 
 Aturan: data orang/PIC hanya ada di `core.users` (tidak ada teks PIC di modul mana pun); modul baru membuat
 schema sendiri (mis. `qms`) dan merujuk `core.users` lewat foreign key. API master bersama: `GET /api/core/pics`.

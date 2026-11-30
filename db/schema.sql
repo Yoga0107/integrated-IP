@@ -9,6 +9,12 @@
 --           activities           -> master modul (hierarki aktivitas)
 --           schedule_entries     -> TRANSAKSI (Plan/Actual per aktivitas per bulan)
 --           schedule_entry_pics  -> relasi transaksi <-> master user (PIC)
+--   itm.*   KHUSUS modul IP Task Management.
+--           statuses             -> master/lookup status tugas
+--           tasks                -> master modul (hierarki tugas)
+--           task_checklist_items -> detail tugas (checklist)
+--           task_pics            -> relasi tugas <-> master user (PIC)
+--           task_segments        -> TRANSAKSI (jam kerja harian per tugas)
 -- Aturan: modul baru membuat schema sendiri; data orang/PIC SELALU merujuk core.users.
 -- ============================================================================
 
@@ -44,6 +50,7 @@ create table if not exists core.modules (
 alter table core.modules add column if not exists admin_only boolean not null default false;
 insert into core.modules (id, name, admin_only) values
   ('ip-masterplan',   'IP Masterplan',   false),
+  ('ip-task-management', 'IP Task Management', false),
   ('user-management', 'User Management',  true)
 on conflict (id) do update set name = excluded.name, admin_only = excluded.admin_only;
 
@@ -187,6 +194,75 @@ drop trigger if exists schedule_entries_updated_at on ipm.schedule_entries;
 create trigger schedule_entries_updated_at before update on ipm.schedule_entries
 for each row execute function core.set_updated_at();
 
+-- ===================== ITM: MODUL IP TASK MANAGEMENT ========================
+create schema if not exists itm;
+comment on schema itm is 'Modul IP Task Management: master + transaksi spesifik modul';
+
+-- Lookup status tugas (label diterjemahkan di UI; urutan = sort_order)
+create table if not exists itm.statuses (
+  code       text    primary key,
+  sort_order integer not null
+);
+insert into itm.statuses (code, sort_order) values
+  ('plan', 1), ('todo', 2), ('on-progress', 3), ('waiting', 4),
+  ('in-review', 5), ('done', 6), ('postponed', 7), ('cancelled', 8)
+on conflict (code) do update set sort_order = excluded.sort_order;
+
+-- MASTER modul: hierarki tugas. Tugas paling bawah (leaf) memiliki PIC/tenggat/status/checklist/jam kerja.
+create table if not exists itm.tasks (
+  id          integer     primary key check (id between 1 and 9999),
+  parent_id   integer     references itm.tasks (id) on delete cascade,
+  name        text        not null default '',
+  remarks     text        not null default '',
+  due_date    date,
+  status      text        references itm.statuses (code),   -- NULL = tanpa status
+  is_expanded boolean     not null default true,
+  sort_order  integer     not null default 0,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+create index if not exists tasks_parent_idx on itm.tasks (parent_id);
+create index if not exists tasks_sort_idx   on itm.tasks (sort_order);
+create index if not exists tasks_due_idx    on itm.tasks (due_date);
+create index if not exists tasks_status_idx on itm.tasks (status);
+
+create table if not exists itm.task_checklist_items (
+  id           bigint  generated always as identity primary key,
+  task_id      integer not null references itm.tasks (id) on delete cascade,
+  text         text    not null,
+  is_completed boolean not null default false,
+  sort_order   integer not null default 0
+);
+create index if not exists task_checklist_task_idx on itm.task_checklist_items (task_id, sort_order);
+
+-- Relasi tugas <-> master orang (PIC). User tidak pernah dihapus (hanya dinonaktifkan).
+create table if not exists itm.task_pics (
+  task_id integer not null references itm.tasks (id) on delete cascade,
+  user_id uuid    not null references core.users (id) on delete restrict,
+  primary key (task_id, user_id)
+);
+create index if not exists task_pics_user_idx on itm.task_pics (user_id);
+
+-- TRANSAKSI: satu baris = jam kerja satu tugas pada satu tanggal
+create table if not exists itm.task_segments (
+  id         bigint        generated always as identity primary key,
+  task_id    integer       not null references itm.tasks (id) on delete cascade,
+  work_date  date          not null,
+  hours      numeric(5, 2) not null check (hours >= 0 and hours <= 24),
+  remarks    text          not null default '',
+  created_at timestamptz   not null default now(),
+  updated_at timestamptz   not null default now(),
+  unique (task_id, work_date)
+);
+create index if not exists task_segments_date_idx on itm.task_segments (work_date);
+
+drop trigger if exists tasks_updated_at on itm.tasks;
+create trigger tasks_updated_at before update on itm.tasks
+for each row execute function core.set_updated_at();
+drop trigger if exists task_segments_updated_at on itm.task_segments;
+create trigger task_segments_updated_at before update on itm.task_segments
+for each row execute function core.set_updated_at();
+
 -- ======================== KEAMANAN (hosting Supabase) =======================
 -- RLS aktif tanpa policy: REST API publik tidak bisa mengakses tabel ini.
 -- Aplikasi memakai koneksi langsung (role pemilik tabel) yang melewati RLS.
@@ -197,6 +273,11 @@ alter table core.sessions          enable row level security;
 alter table ipm.activities         enable row level security;
 alter table ipm.schedule_entries   enable row level security;
 alter table ipm.schedule_entry_pics enable row level security;
+alter table itm.statuses             enable row level security;
+alter table itm.tasks                enable row level security;
+alter table itm.task_checklist_items enable row level security;
+alter table itm.task_pics            enable row level security;
+alter table itm.task_segments        enable row level security;
 
 -- Tabel lama v3 (public.ipm_tasks) sengaja TIDAK dihapus. Pindahkan datanya dengan:
 --   npm run migrate -- --from-db      lalu:   drop table public.ipm_tasks;

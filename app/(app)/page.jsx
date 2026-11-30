@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { Layers, Users } from 'lucide-react';
+import { Layers, ListTodo, Users } from 'lucide-react';
 import { requirePage } from '@/lib/dal';
 import { canAccessModule } from '@/lib/auth';
 import { MODULES } from '@/lib/modules';
 import { getT } from '@/lib/i18n/server';
 
-const ICONS = { Layers, Users };
+const ICONS = { Layers, ListTodo, Users };
 
 export default async function Portal() {
   const user = await requirePage();

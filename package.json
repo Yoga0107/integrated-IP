@@ -2,14 +2,17 @@
   "name": "ipis",
   "version": "3.0.0",
   "private": true,
-  "engines": { "node": ">=20.6" },
+  "engines": {
+    "node": ">=20.6"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
     "db:setup": "node --env-file=.env.local scripts/db-setup.mjs",
     "create-admin": "node --env-file=.env.local scripts/create-admin.mjs",
-    "migrate": "node --env-file=.env.local scripts/migrate-xlsx.mjs"
+    "migrate": "node --env-file=.env.local scripts/migrate-xlsx.mjs",
+    "migrate:tasks": "node --env-file=.env.local scripts/migrate-tasks-xlsx.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.460.0",
