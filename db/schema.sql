@@ -41,18 +41,22 @@ begin new.updated_at = now(); return new; end; $$ language plpgsql;
 
 -- Registri modul. Modul baru: tambahkan satu baris di bawah (id = id di lib/modules.js).
 --   admin_only = true -> hanya admin; tidak bisa diberikan ke user biasa (dijaga trigger di bawah).
+--   everyone   = true -> semua user yang login boleh membuka (mis. Profile); tidak masuk pengaturan akses per user.
 create table if not exists core.modules (
   id         text    primary key check (id ~ '^[a-z0-9-]+$'),
   name       text    not null,
   is_active  boolean not null default true,
-  admin_only boolean not null default false
+  admin_only boolean not null default false,
+  everyone   boolean not null default false
 );
 alter table core.modules add column if not exists admin_only boolean not null default false;
-insert into core.modules (id, name, admin_only) values
-  ('ip-masterplan',   'IP Masterplan',   false),
-  ('ip-task-management', 'IP Task Management', false),
-  ('user-management', 'User Management',  true)
-on conflict (id) do update set name = excluded.name, admin_only = excluded.admin_only;
+alter table core.modules add column if not exists everyone   boolean not null default false;
+insert into core.modules (id, name, admin_only, everyone) values
+  ('ip-masterplan',      'IP Masterplan',      false, false),
+  ('ip-task-management', 'IP Task Management', false, false),
+  ('profile',            'Profile',            false, true),
+  ('user-management',    'User Management',    true,  false)
+on conflict (id) do update set name = excluded.name, admin_only = excluded.admin_only, everyone = excluded.everyone;
 
 -- Master orang. Satu baris = satu orang = satu inisial (PIC) di seluruh sistem.
 --   * password_hash terisi  -> punya akses login (email wajib)
@@ -125,13 +129,13 @@ begin
   end if;
 end $$;
 
--- Modul admin-only tidak boleh tercatat sebagai akses user biasa (admin otomatis punya semua modul)
-delete from core.user_module_access a using core.modules m where m.id = a.module_id and m.admin_only;
+-- Modul admin-only / untuk-semua-user tidak boleh tercatat sebagai akses per user (aksesnya sudah implisit)
+delete from core.user_module_access a using core.modules m where m.id = a.module_id and (m.admin_only or m.everyone);
 
 create or replace function core.reject_admin_only_module() returns trigger as $$
 begin
-  if exists (select 1 from core.modules where id = new.module_id and admin_only) then
-    raise exception 'Module % is admin-only and cannot be assigned to users', new.module_id using errcode = '23514';
+  if exists (select 1 from core.modules where id = new.module_id and (admin_only or everyone)) then
+    raise exception 'Module % has implicit access and cannot be assigned to users', new.module_id using errcode = '23514';
   end if;
   return new;
 end; $$ language plpgsql;

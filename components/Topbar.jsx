@@ -2,11 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ArrowLeft, Factory, KeyRound, LogOut, Users } from 'lucide-react';
+import { ArrowLeft, Factory, LogOut, Users } from 'lucide-react';
 import Preferences from '@/components/Preferences';
 import { useT } from '@/components/I18nProvider';
 
-export default function Topbar({ name, email, admin }) {
+export default function Topbar({ name, email, initials, admin }) {
   const t = useT();
   const pathname = usePathname();
   const logout = async () => {
@@ -31,9 +31,11 @@ export default function Topbar({ name, email, admin }) {
         {/* {admin && <Link href="/modules/user-management" className={`${link} hidden sm:flex`}><Users size={14} /> {t('module.user-management')}</Link>} */}
       </div>
       <div className="flex items-center gap-1 flex-shrink-0">
-        <span className="text-xs text-slate-500 hidden md:inline mr-2 truncate max-w-[200px]" title={email}>{name || email}</span>
         <Preferences className="mr-1" />
-        <Link href="/change-password" className={link} title={t('nav.changePassword')}><KeyRound size={14} /> <span className="hidden xl:inline">{t('nav.changePassword')}</span></Link>
+        <Link href="/modules/profile" title={email} className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 hover:bg-slate-100">
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-[10px] font-bold text-white">{(initials || '?').slice(0, 2)}</span>
+          <span className="hidden md:inline max-w-[160px] truncate text-xs text-slate-600">{name || email}</span>
+        </Link>
         <button onClick={logout} className={link} title={t('nav.logout')}><LogOut size={14} /> <span className="hidden sm:inline">{t('nav.logout')}</span></button>
       </div>
     </header>

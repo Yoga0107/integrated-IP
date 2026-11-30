@@ -6,7 +6,7 @@ export default async function AppLayout({ children }) {
   const user = await requirePage();
   return (
     <div className="h-screen flex flex-col bg-slate-50">
-      <Topbar name={user.fullName} email={user.email} admin={isAdmin(user)} />
+      <Topbar name={user.fullName} email={user.email} initials={user.initials} admin={isAdmin(user)} />
       <main className="flex-1 min-h-0 overflow-auto">{children}</main>
     </div>
   );

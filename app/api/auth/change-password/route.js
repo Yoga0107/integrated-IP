@@ -9,6 +9,8 @@ export async function POST(req) {
   const t = await getT();
   const { user, error } = await authorize({ allowMustChange: true });
   if (error) return error;
+  // Tanpa password lama hanya boleh untuk kasus wajib-ganti; selebihnya lewat modul Profile (butuh password saat ini)
+  if (!user.mustChangePassword) return NextResponse.json({ error: t('err.useProfile') }, { status: 403 });
   try {
     const { password } = await req.json().catch(() => ({}));
     const invalid = validatePassword(password);

@@ -1,11 +1,11 @@
 import Link from 'next/link';
-import { Layers, ListTodo, Users } from 'lucide-react';
+import { Layers, ListTodo, UserCircle, Users } from 'lucide-react';
 import { requirePage } from '@/lib/dal';
 import { canAccessModule } from '@/lib/auth';
 import { MODULES } from '@/lib/modules';
 import { getT } from '@/lib/i18n/server';
 
-const ICONS = { Layers, ListTodo, Users };
+const ICONS = { Layers, ListTodo, UserCircle, Users };
 
 export default async function Portal() {
   const user = await requirePage();
@@ -13,22 +13,27 @@ export default async function Portal() {
   const available = MODULES.filter((m) => canAccessModule(user, m.id));
 
   return (
-    <div className="max-w-5xl mx-auto p-4 md:p-8">
-      <h1 className="text-2xl font-bold text-slate-900 mb-6">{t('home.hello', { name: user.fullName || user.email })}</h1>
+    <div className="max-w-4xl mx-auto px-4 py-8 md:py-12">
+      <h1 className="text-2xl font-bold text-slate-900 mb-10 text-center">{t('home.hello', { name: user.fullName || user.email })}</h1>
       {available.length === 0 ? (
-        <div className="bg-white border border-slate-200 rounded-xl p-6 text-slate-600">{t('home.noModules')}</div>
+        <div className="bg-white border border-slate-200 rounded-xl p-6 text-slate-600 text-center">{t('home.noModules')}</div>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <nav className="grid grid-cols-[repeat(auto-fill,minmax(7.5rem,1fr))] gap-x-4 gap-y-8 justify-items-center">
           {available.map((m) => {
             const Icon = ICONS[m.icon] ?? Layers;
             return (
-              <Link key={m.id} href={m.href} className="flex items-center gap-3 bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-400 hover:shadow-sm transition">
-                <Icon size={26} className="text-blue-600" />
-                <h2 className="font-semibold text-slate-900">{t(`module.${m.id}`)}</h2>
+              <Link key={m.id} href={m.href}
+                className="group flex w-28 flex-col items-center gap-3 rounded-2xl p-2 outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                <span
+                  className="flex h-20 w-20 items-center justify-center rounded-[1.4rem] shadow-md ring-1 ring-black/5 transition duration-200 group-hover:-translate-y-1 group-hover:shadow-xl group-active:scale-95"
+                  style={{ background: `linear-gradient(145deg, ${m.color[0]}, ${m.color[1]})` }}>
+                  <Icon size={38} strokeWidth={1.75} className="text-white drop-shadow-sm" />
+                </span>
+                <span className="text-center text-sm font-medium leading-tight text-slate-700 group-hover:text-slate-900">{t(`module.${m.id}`)}</span>
               </Link>
             );
           })}
-        </div>
+        </nav>
       )}
     </div>
   );

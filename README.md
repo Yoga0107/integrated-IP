@@ -29,6 +29,14 @@ Hierarki tugas dengan PIC, tenggat, status, checklist, dan jam kerja harian pada
 Migrasi dari Google Sheets lama (sheet `Tasks` dan `Segments`): `npm run migrate:tasks -- ./IP_Task_Management.xlsx`
 (menolak berjalan bila `itm.tasks` sudah berisi data, kecuali dengan `--force`; zona waktu tanggal ISO: env `MIGRATE_TZ`, default `Asia/Jakarta`).
 
+## Beranda (peluncur modul) & modul Profile
+- **Beranda** menampilkan modul sebagai ubin ikon berwarna dengan label di bawahnya (gaya peluncur aplikasi Odoo). Warna ubin diatur per modul lewat `color: [dari, ke]` di `lib/modules.js`; ikon dipetakan di `app/(app)/page.jsx`.
+- **Profile** (`/modules/profile`) bisa dibuka **semua user yang login** (`everyone: true`), tanpa pengaturan akses per user. Isinya: ubah nama, ubah email, dan ganti password.
+  - Inisial (identitas PIC lintas modul) dan role hanya bisa diubah admin lewat modul User Management.
+  - Mengganti email dan mengganti password **wajib password saat ini**; salah 5x mengunci akun 15 menit (sama seperti login). Setelah ganti password, sesi lain di perangkat lain dicabut.
+  - Halaman/endpoint `/change-password` kini hanya untuk kasus wajib-ganti (login pertama atau setelah reset admin); ganti password sukarela lewat Profile.
+- Penanda modul di `lib/modules.js` dan `core.modules`: `adminOnly` (khusus admin), `everyone` (semua user), tanpa penanda (perlu diberi akses). Modul `adminOnly` dan `everyone` tidak muncul di pengaturan akses dan ditolak database (trigger).
+
 ## Struktur database (master vs transaksi, inti vs modul)
 | Schema | Tabel | Jenis | Keterangan |
 |---|---|---|---|
